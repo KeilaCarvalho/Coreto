@@ -88,3 +88,104 @@ export async function marcarPronta(id: string, entrega: unknown): Promise<Respos
   revalidatePath("/producao/recebimentos");
   return { ok: true };
 }
+
+// ——— Etapas (colunas), como as listas do Trello ———
+const CorHex = z.string().regex(/^#[0-9a-f]{6}$/i).nullable();
+const NomeEtapa = z.string().trim().min(1, "Escreva o nome da etapa.").max(40, "Nome muito longo.");
+
+/** Cria uma etapa no fim do quadro (ou logo depois de outra). */
+export async function criarColuna(nome: string, cor: string | null, depoisDe?: string | null): Promise<Resposta> {
+  const n = NomeEtapa.safeParse(nome);
+  if (!n.success) return { ok: false, erro: n.error.issues[0].message };
+  const c = CorHex.safeParse(cor);
+  if (!c.success) return { ok: false, erro: "Cor inválida." };
+  const sb = await supabaseServidor();
+  const { data: todas } = await sb.from("producao_colunas").select("id, ordem").order("ordem");
+  const lista = todas ?? [];
+  const base = n.data.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "etapa";
+  const id = `${base}-${Math.random().toString(36).slice(2, 6)}`;
+  const { error } = await sb.from("producao_colunas").insert({ id, nome: n.data, cor: c.data, ordem: (lista.at(-1)?.ordem ?? 0) + 1, final: false });
+  if (error) return { ok: false, erro: msg(error.message) };
+  if (depoisDe) {
+    const ids = lista.map((x) => x.id);
+    const i = ids.indexOf(depoisDe);
+    if (i >= 0) { ids.splice(i + 1, 0, id); await sb.rpc("ordenar_colunas_producao", { p_ids: ids }); }
+  }
+  revalidatePath("/producao/quadro");
+  revalidatePath("/");
+  return { ok: true, id };
+}
+
+/** Renomeia, troca a cor ou marca como etapa final. */
+export async function editarColuna(id: string, dados: { nome?: string; cor?: string | null; final?: boolean }): Promise<Resposta> {
+  const mudar: Record<string, unknown> = {};
+  if (dados.nome !== undefined) { const n = NomeEtapa.safeParse(dados.nome); if (!n.success) return { ok: false, erro: n.error.issues[0].message }; mudar.nome = n.data; }
+  if (dados.cor !== undefined) { const c = CorHex.safeParse(dados.cor); if (!c.success) return { ok: false, erro: "Cor inválida." }; mudar.cor = c.data; }
+  if (dados.final !== undefined) mudar.final = !!dados.final;
+  const sb = await supabaseServidor();
+  const { error } = await sb.from("producao_colunas").update(mudar).eq("id", id);
+  if (error) return { ok: false, erro: msg(error.message) };
+  revalidatePath("/producao/quadro");
+  revalidatePath("/");
+  return { ok: true };
+}
+
+/** Salva a ordem nova das etapas. */
+export async function ordenarColunas(ids: string[]): Promise<Resposta> {
+  if (!Array.isArray(ids) || ids.length > 60 || ids.some((x) => typeof x !== "string")) return { ok: false, erro: "Ordem inválida." };
+  const sb = await supabaseServidor();
+  const { error } = await sb.rpc("ordenar_colunas_producao", { p_ids: ids });
+  if (error) return { ok: false, erro: msg(error.message) };
+  revalidatePath("/producao/quadro");
+  revalidatePath("/");
+  return { ok: true };
+}
+
+/** Exclui uma etapa vazia. */
+export async function excluirColuna(id: string): Promise<Resposta> {
+  const sb = await supabaseServidor();
+  const { error } = await sb.rpc("excluir_coluna_producao", { p_id: id });
+  if (error) return { ok: false, erro: msg(error.message) };
+  revalidatePath("/producao/quadro");
+  revalidatePath("/");
+  return { ok: true };
+}
+
+/** Move todas as OPs de uma etapa para outra (vão para o fim da etapa de destino). */
+export async function moverTodasOps(de: string, para: string): Promise<Resposta> {
+  if (de === para) return { ok: true };
+  const sb = await supabaseServidor();
+  const [{ data: origem }, { data: ultimo }] = await Promise.all([
+    sb.from("producao_ops").select("id").eq("coluna_id", de).is("arquivado_em", null).order("ordem"),
+    sb.from("producao_ops").select("ordem").eq("coluna_id", para).is("arquivado_em", null).order("ordem", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  let ordem = ultimo?.ordem ?? 0;
+  for (const o of origem ?? []) {
+    ordem += 1000;
+    const { error } = await sb.rpc("mover_op", { p_op: o.id, p_coluna: para, p_ordem: ordem });
+    if (error) return { ok: false, erro: msg(error.message) };
+  }
+  revalidatePath("/producao/quadro");
+  return { ok: true };
+}
+
+/** Arquiva todas as OPs de uma etapa. */
+export async function arquivarTodasOps(coluna: string): Promise<Resposta> {
+  const sb = await supabaseServidor();
+  const { error } = await sb.from("producao_ops").update({ arquivado_em: new Date().toISOString() }).eq("coluna_id", coluna).is("arquivado_em", null);
+  if (error) return { ok: false, erro: msg(error.message) };
+  revalidatePath("/producao/quadro");
+  return { ok: true };
+}
+
+/** Reordena os cartões de uma etapa (ordenar por nº, prazo ou modelo). */
+export async function ordenarOps(ids: string[]): Promise<Resposta> {
+  if (!Array.isArray(ids) || ids.length > 2000) return { ok: false, erro: "Ordem inválida." };
+  const sb = await supabaseServidor();
+  for (let i = 0; i < ids.length; i++) {
+    const { error } = await sb.from("producao_ops").update({ ordem: (i + 1) * 1000 }).eq("id", ids[i]);
+    if (error) return { ok: false, erro: msg(error.message) };
+  }
+  revalidatePath("/producao/quadro");
+  return { ok: true };
+}

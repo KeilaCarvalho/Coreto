@@ -2,8 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Icone } from "@/components/icone";
-import { arquivarOp, marcarPronta, moverOp, salvarOp } from "@/app/(sistema)/producao/quadro/acoes";
+import { arquivarOp, arquivarTodasOps, criarColuna, editarColuna, excluirColuna, marcarPronta, moverOp, moverTodasOps, ordenarColunas, ordenarOps, salvarOp } from "@/app/(sistema)/producao/quadro/acoes";
+import { CORES_ETAPA, MenuEtapa, NomeEtapa, NovaEtapa, type Ordenacao } from "@/components/producao/etapas";
+import { VistaCalendario, VistaCronograma, VistaPainel, VistaTabela } from "@/components/producao/vistas";
 import { GradeOp, totalGradeOp, type LinhaGradeOp } from "@/components/producao/grade-op";
+import { ETIQUETAS, corEtiqueta, dataCurta, haQuanto, hojeISO } from "@/components/producao/comum";
 
 export type Coluna = { id: string; nome: string; ordem: number; cor: string | null; final: boolean };
 export type Op = {
@@ -14,29 +17,34 @@ export type Op = {
 };
 export type Pendencia = { id: string; op_id: string | null; modelo: string; cor: string; tamanho: string; quantidade: number; criado_em: string; numero: number | null };
 
-const ETIQUETAS: { id: string; nome: string; cor: string }[] = [
-  { id: "amarelo", nome: "Amarelo", cor: "#f5b400" },
-  { id: "verde", nome: "Verde", cor: "#22a06b" },
-  { id: "vermelho", nome: "Vermelho", cor: "#e2483d" },
-  { id: "azul", nome: "Azul", cor: "#2f7cf6" },
-  { id: "roxo", nome: "Roxo", cor: "#8f5cf7" },
-  { id: "rosa", nome: "Rosa", cor: "#e956a8" },
-];
-const corEtiqueta = (id: string | null) => ETIQUETAS.find((e) => e.id === id)?.cor;
-const hojeISO = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-const dataCurta = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
-function haQuanto(iso: string) {
-  const dias = Math.floor((Date.now() - new Date(iso).getTime()) / 864e5);
-  return dias <= 0 ? "hoje" : dias === 1 ? "há 1 dia" : `há ${dias} dias`;
-}
 const nomeOp = (o: Pick<Op, "numero" | "titulo">) => (o.numero != null ? `OP ${o.numero} · ${o.titulo}` : o.titulo);
 
 type Rascunho = Omit<Op, "id" | "ordem" | "movido_em" | "criado_em"> & { id?: string };
 
-export function Quadro({ colunas, ops: inicial, pendencias, podeCriar, podeEditar, podeArquivar }: {
+type Vista = "quadro" | "tabela" | "calendario" | "cronograma" | "painel" | "pendencias";
+const VISTAS: { id: Vista; nome: string; icone: "quadro" | "ficha" | "calendario" | "relogio" | "diagonal" | "alerta" }[] = [
+  { id: "quadro", nome: "Quadro", icone: "quadro" },
+  { id: "tabela", nome: "Tabela", icone: "ficha" },
+  { id: "calendario", nome: "Calendário", icone: "calendario" },
+  { id: "cronograma", nome: "Cronograma", icone: "relogio" },
+  { id: "painel", nome: "Painel", icone: "diagonal" },
+];
+const lerLocal = (k: string) => { try { return window.localStorage.getItem(k); } catch { return null; } };
+const gravarLocal = (k: string, v: string) => { try { window.localStorage.setItem(k, v); } catch { /* sem armazenamento */ } };
+
+export function Quadro({ colunas: colunasIniciais, ops: inicial, pendencias, podeCriar, podeEditar, podeArquivar }: {
   colunas: Coluna[]; ops: Op[]; pendencias: Pendencia[]; podeCriar: boolean; podeEditar: boolean; podeArquivar: boolean;
 }) {
-  const [vista, setVista] = useState<"quadro" | "pendencias">("quadro");
+  const [vista, setVistaEstado] = useState<Vista>("quadro");
+  useEffect(() => { const v = lerLocal("coreto-quadro-vista") as Vista | null; if (v && (VISTAS.some((x) => x.id === v) || v === "pendencias")) setVistaEstado(v); }, []);
+  const setVista = (v: Vista) => { setVistaEstado(v); gravarLocal("coreto-quadro-vista", v); };
+  const [colunas, setColunas] = useState(colunasIniciais);
+  useEffect(() => setColunas(colunasIniciais), [colunasIniciais]);
+  const [recolhidas, setRecolhidas] = useState<Set<string>>(new Set());
+  useEffect(() => { try { setRecolhidas(new Set(JSON.parse(lerLocal("coreto-quadro-recolhidas") ?? "[]"))); } catch { /* ignora */ } }, []);
+  const alternarRecolhida = (id: string) => setRecolhidas((r) => { const n = new Set(r); if (n.has(id)) n.delete(id); else n.add(id); gravarLocal("coreto-quadro-recolhidas", JSON.stringify([...n])); return n; });
+  const [renomeando, setRenomeando] = useState<string | null>(null);
+  const [arrastaEtapa, setArrastaEtapa] = useState<{ id: string; para: number } | null>(null);
   const [ops, setOps] = useState(inicial);
   useEffect(() => setOps(inicial), [inicial]);
   const [busca, setBusca] = useState("");
@@ -58,6 +66,7 @@ export function Quadro({ colunas, ops: inicial, pendencias, podeCriar, podeEdita
     }
     return m;
   }, [ops, colunas, termo]);
+  const visiveis = useMemo(() => (termo ? ops.filter((o) => `${o.numero ?? ""} ${o.titulo} ${o.tecido ?? ""} ${o.faccao ?? ""}`.toLowerCase().includes(termo)) : ops), [ops, termo]);
   const proximoNumero = Math.max(0, ...ops.map((o) => o.numero ?? 0)) + 1;
 
   function mover(id: string, coluna: string, antes: string | null) {
@@ -74,6 +83,107 @@ export function Quadro({ colunas, ops: inicial, pendencias, podeCriar, podeEdita
       const r = await moverOp(id, coluna, ordem);
       if (!r.ok) { setOps(antesDeMover); setErro(r.erro); }
     });
+  }
+
+  // ——— Etapas (como as listas do Trello) ———
+  function salvarEtapas(novas: Coluna[], pedido: Promise<{ ok: boolean; erro?: string }>, aviso?: string) {
+    const antes = colunas;
+    setColunas(novas);
+    if (aviso) setAviso(aviso);
+    pedido.then((r) => { if (!r.ok) { setColunas(antes); setErro(r.erro ?? "Não deu para salvar."); } });
+  }
+  const mudarEtapa = (id: string, dados: Partial<Pick<Coluna, "nome" | "cor" | "final">>) =>
+    salvarEtapas(colunas.map((c) => (c.id === id ? { ...c, ...dados } : c)), editarColuna(id, dados));
+  function reordenarEtapas(ids: string[]) {
+    const novas = ids.map((id, i) => ({ ...colunas.find((c) => c.id === id)!, ordem: i + 1 }));
+    salvarEtapas(novas, ordenarColunas(ids));
+  }
+  function deslocarEtapa(id: string, dir: -1 | 1) {
+    const ids = colunas.map((c) => c.id);
+    const i = ids.indexOf(id), j = i + dir;
+    if (j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    reordenarEtapas(ids);
+  }
+  function criarEtapa(nome: string) {
+    const cor = CORES_ETAPA[colunas.length % CORES_ETAPA.length];
+    const temp: Coluna = { id: `nova-${Date.now()}`, nome, cor, ordem: colunas.length + 1, final: false };
+    const antes = colunas;
+    setColunas([...colunas, temp]);
+    if (colunaCel === "__nova") setColunaCel(temp.id);
+    setAviso("Etapa criada");
+    criarColuna(nome, cor).then((r) => {
+      if (!r.ok) { setColunas(antes); setErro(r.erro); return; }
+      setColunas((l) => l.map((c) => (c.id === temp.id ? { ...c, id: r.id! } : c)));
+      setColunaCel((x) => (x === temp.id ? r.id! : x));
+    });
+  }
+  function excluirEtapa(id: string) {
+    if (colunaCel === id) setColunaCel(colunas.find((c) => c.id !== id)?.id ?? "");
+    salvarEtapas(colunas.filter((c) => c.id !== id), excluirColuna(id), "Etapa excluída");
+  }
+  function ordenarEtapa(id: string, como: Ordenacao) {
+    const lista = ops.filter((o) => o.coluna_id === id);
+    const chave = (o: Op): string | number => como === "numero" ? (o.numero ?? Number.MAX_SAFE_INTEGER) : como === "prazo" ? (o.prazo ?? "9999") : como === "modelo" ? o.titulo.toLowerCase() : o.movido_em;
+    lista.sort((a, b) => { const x = chave(a), y = chave(b); return x < y ? -1 : x > y ? 1 : 0; });
+    const novaOrdem = new Map(lista.map((o, i) => [o.id, (i + 1) * 1000]));
+    const antes = ops;
+    setOps((l) => l.map((o) => (novaOrdem.has(o.id) ? { ...o, ordem: novaOrdem.get(o.id)! } : o)));
+    ordenarOps(lista.map((o) => o.id)).then((r) => { if (!r.ok) { setOps(antes); setErro(r.erro); } });
+  }
+  function moverTodas(de: string, para: string) {
+    const antes = ops;
+    const base = Math.max(0, ...ops.filter((o) => o.coluna_id === para).map((o) => o.ordem));
+    const agora = new Date().toISOString();
+    let n = 0;
+    setOps((l) => [...l].sort((a, b) => a.ordem - b.ordem).map((o) => (o.coluna_id === de ? { ...o, coluna_id: para, ordem: base + 1000 * ++n, movido_em: agora } : o)));
+    setAviso(`OPs movidas para ${colunas.find((c) => c.id === para)?.nome ?? para}`);
+    moverTodasOps(de, para).then((r) => { if (!r.ok) { setOps(antes); setErro(r.erro); } });
+  }
+  function arquivarTodas(coluna: string) {
+    const antes = ops;
+    setOps((l) => l.filter((o) => o.coluna_id !== coluna));
+    setAviso("OPs arquivadas");
+    arquivarTodasOps(coluna).then((r) => { if (!r.ok) { setOps(antes); setErro(r.erro); } });
+  }
+
+  // Arrastar a etapa pelo topo (computador), como as listas do Trello.
+  function comecarEtapa(e: React.PointerEvent<HTMLElement>, id: string) {
+    if (!podeEditar || e.button !== 0 || e.pointerType === "touch") return;
+    if ((e.target as HTMLElement).closest("button, input, select, a")) return;
+    const x0 = e.clientX;
+    let ativo = false;
+    let para = colunas.findIndex((c) => c.id === id);
+    const rolagem = (e.currentTarget.closest(".qd-colunas") as HTMLElement | null);
+    let rolar = 0;
+    const timer = window.setInterval(() => { if (rolar && rolagem) rolagem.scrollLeft += rolar; }, 16);
+    const mexe = (ev: PointerEvent) => {
+      if (!ativo) { if (Math.abs(ev.clientX - x0) < 8) return; ativo = true; document.body.classList.add("qd-arrastando"); }
+      if (rolagem) { const r = rolagem.getBoundingClientRect(); rolar = ev.clientX > r.right - 60 ? 14 : ev.clientX < r.left + 60 ? -14 : 0; }
+      const secoes = [...(rolagem?.querySelectorAll<HTMLElement>("[data-coluna]") ?? [])];
+      const k = secoes.findIndex((s) => { const r = s.getBoundingClientRect(); return ev.clientX < r.left + r.width / 2; });
+      para = k < 0 ? secoes.length : k;
+      setArrastaEtapa({ id, para });
+    };
+    const fim = () => {
+      window.removeEventListener("pointermove", mexe);
+      window.removeEventListener("pointerup", fim);
+      window.removeEventListener("pointercancel", fim);
+      window.clearInterval(timer);
+      document.body.classList.remove("qd-arrastando");
+      setArrastaEtapa(null);
+      if (!ativo) return;
+      const ids = colunas.map((c) => c.id);
+      const de = ids.indexOf(id);
+      const destino = para > de ? para - 1 : para;
+      if (destino === de) return;
+      ids.splice(de, 1);
+      ids.splice(destino, 0, id);
+      reordenarEtapas(ids);
+    };
+    window.addEventListener("pointermove", mexe);
+    window.addEventListener("pointerup", fim);
+    window.addEventListener("pointercancel", fim);
   }
 
   // Arrastar com o mouse (ou caneta): o cartão segue o ponteiro e mostra onde vai cair.
@@ -136,7 +246,7 @@ export function Quadro({ colunas, ops: inicial, pendencias, podeCriar, podeEdita
       data_corte: hojeISO(), cortador: null, composicao: null, matriz: null, tamanhos: ["PP", "P", "M", "G"], grade: [{ cor: "", q: {} }], entrega: null, pronta_em: null, conferida_em: null });
   }
 
-  const colunaAtualCel = colunas.find((c) => c.id === colunaCel) ?? colunas[0];
+  const colunaAtualCel = colunaCel === "__nova" ? undefined : colunas.find((c) => c.id === colunaCel) ?? colunas[0];
 
   return (
     <div className="qd">
@@ -147,20 +257,27 @@ export function Quadro({ colunas, ops: inicial, pendencias, podeCriar, podeEdita
         </div>
         <div className="qd-acoes">
           <label className="qd-busca"><Icone nome="busca" /><input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar OP, modelo, tecido…" aria-label="Buscar" /></label>
-          {podeCriar && <button type="button" className="botao" onClick={() => novo(colunas[0].id)}><Icone nome="mais" />Nova OP</button>}
+          {podeCriar && colunas.length > 0 && <button type="button" className="botao" onClick={() => novo(colunas[0].id)}><Icone nome="mais" />Nova OP</button>}
         </div>
       </header>
 
       {erro && <p className="aviso erro" role="alert" onClick={() => setErro(null)}><Icone nome="alerta" />{erro}</p>}
 
       <div className="abas qd-vistas" role="tablist">
-        <button type="button" role="tab" aria-selected={vista === "quadro"} className={vista === "quadro" ? "ativa" : ""} onClick={() => setVista("quadro")}>Quadro</button>
+        {VISTAS.map((v) => (
+          <button key={v.id} type="button" role="tab" aria-selected={vista === v.id} className={vista === v.id ? "ativa" : ""} onClick={() => setVista(v.id)}><Icone nome={v.icone} tamanho={15} />{v.nome}</button>
+        ))}
         <button type="button" role="tab" aria-selected={vista === "pendencias"} className={vista === "pendencias" ? "ativa" : ""} onClick={() => setVista("pendencias")}>
           Pendências da facção{pendencias.length > 0 && <b className="qd-conta">{pendencias.reduce((t, p) => t + p.quantidade, 0)}</b>}
         </button>
       </div>
 
-      {vista === "pendencias" ? <ListaPendencias pendencias={pendencias} /> : <>
+      {vista === "pendencias" ? <ListaPendencias pendencias={pendencias} />
+      : vista === "tabela" ? <VistaTabela ops={visiveis} colunas={colunas} abrir={(o) => setAberto({ ...o })} podeEditar={podeEditar} mover={(id, c) => { mover(id, c, null); setAviso(`Movida para ${colunas.find((x) => x.id === c)?.nome ?? c}`); }} />
+      : vista === "calendario" ? <VistaCalendario ops={visiveis} colunas={colunas} abrir={(o) => setAberto({ ...o })} />
+      : vista === "cronograma" ? <VistaCronograma ops={visiveis} colunas={colunas} abrir={(o) => setAberto({ ...o })} />
+      : vista === "painel" ? <VistaPainel ops={visiveis} colunas={colunas} />
+      : <>
 
       {/* Celular: uma etapa por vez, escolhida nas abas */}
       <nav className="qd-abas" aria-label="Etapas">
@@ -169,20 +286,39 @@ export function Quadro({ colunas, ops: inicial, pendencias, podeCriar, podeEdita
             <i style={{ background: c.cor ?? "var(--marca)" }} />{c.nome}<b>{porColuna.get(c.id)?.length ?? 0}</b>
           </button>
         ))}
+        {podeEditar && <button type="button" className="qd-aba-nova" aria-pressed={colunaCel === "__nova"} onClick={() => setColunaCel("__nova")}><Icone nome="mais" tamanho={14} />Etapa</button>}
       </nav>
 
       <div className="qd-colunas">
-        {colunas.map((c) => {
+        {colunas.map((c, ci) => {
           const lista = porColuna.get(c.id) ?? [];
+          const recolhida = recolhidas.has(c.id);
+          const menu = (
+            <MenuEtapa coluna={c} colunas={colunas} total={ops.filter((o) => o.coluna_id === c.id).length} recolhida={recolhida}
+              podeCriar={podeCriar} podeEditar={podeEditar} podeArquivar={podeArquivar}
+              aoAdicionar={() => novo(c.id)} aoRenomear={() => setRenomeando(c.id)} aoCor={(cor) => mudarEtapa(c.id, { cor })}
+              aoDeslocar={(d) => deslocarEtapa(c.id, d)} aoOrdenar={(o) => ordenarEtapa(c.id, o)} aoMoverTodas={(para) => moverTodas(c.id, para)}
+              aoArquivarTodas={() => arquivarTodas(c.id)} aoFinal={(v) => mudarEtapa(c.id, { final: v })} aoRecolher={() => alternarRecolhida(c.id)}
+              aoExcluir={() => excluirEtapa(c.id)} />
+          );
+          const marcaEtapa = arrastaEtapa && arrastaEtapa.para === ci && arrastaEtapa.id !== c.id ? " marca-antes" : "";
+          if (recolhida) return (
+            <section key={c.id} className={`qd-coluna recolhida${c.id === colunaAtualCel?.id ? " atual" : ""}${arrastaEtapa?.id === c.id ? " movendo" : ""}${marcaEtapa}`} data-coluna={c.id}
+              onPointerDown={(e) => comecarEtapa(e, c.id)}>
+              <button type="button" className="qd-recolhida" onClick={() => alternarRecolhida(c.id)} title="Abrir etapa">
+                <i style={{ background: c.cor ?? "var(--marca)" }} /><span>{c.nome}</span><b>{lista.length}</b>
+              </button>
+            </section>
+          );
           return (
             <section
               key={c.id}
-              className={`qd-coluna${c.id === colunaAtualCel?.id ? " atual" : ""}${alvo?.coluna === c.id && arrastando ? " alvo" : ""}`}
+              className={`qd-coluna${c.id === colunaAtualCel?.id ? " atual" : ""}${alvo?.coluna === c.id && arrastando ? " alvo" : ""}${arrastaEtapa?.id === c.id ? " movendo" : ""}${marcaEtapa}`}
               data-coluna={c.id}
             >
-              <div className="qd-coluna-topo">
-                <span><i style={{ background: c.cor ?? "var(--marca)" }} />{c.nome}</span>
-                <b>{lista.length}</b>
+              <div className={`qd-coluna-topo${podeEditar ? " arrasta" : ""}`} onPointerDown={(e) => comecarEtapa(e, c.id)}>
+                <NomeEtapa coluna={c} podeEditar={podeEditar} editando={renomeando === c.id} aoEditar={(v) => setRenomeando(v ? c.id : null)} aoSalvar={(nome) => mudarEtapa(c.id, { nome })} />
+                <span className="qd-topo-dir"><b>{lista.length}</b>{menu}</span>
               </div>
               <div className="qd-lista">
                 {lista.map((o) => {
@@ -220,6 +356,8 @@ export function Quadro({ colunas, ops: inicial, pendencias, podeCriar, podeEdita
             </section>
           );
         })}
+        {arrastaEtapa && arrastaEtapa.para === colunas.length && <div className="qd-marca-etapa-fim" />}
+        {podeEditar && <div className={`qd-coluna-nova${colunaCel === "__nova" ? " atual" : ""}`}><NovaEtapa abertoInicial={colunaCel === "__nova"} aoCriar={(nome) => { criarEtapa(nome); }} /></div>}
       </div>
 
       </>}
