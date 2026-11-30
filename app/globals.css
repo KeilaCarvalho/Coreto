@@ -2467,7 +2467,7 @@ body {
 .et-menu { position: relative; }
 .et-mais { width: 30px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--suave); cursor: pointer; font-size: 11px; letter-spacing: 1px; line-height: 1; }
 .et-mais:hover, .et-mais[aria-expanded="true"] { background: rgba(16,24,40,.08); color: var(--tinta); }
-.et-pop { position: absolute; top: calc(100% + 6px); left: -8px; z-index: 40; width: 290px; max-height: min(70vh, 520px); overflow-y: auto; background: var(--superficie); border-radius: 12px; box-shadow: 0 12px 32px -8px rgba(16,24,40,.28), 0 0 0 1px rgba(16,24,40,.06); padding: 6px 0 8px; font-weight: 400; animation: folha-sobe .14s ease; }
+.et-pop { position: fixed; z-index: 200; width: 290px; max-height: min(70vh, 520px); overflow-y: auto; background: var(--superficie); border-radius: 12px; box-shadow: 0 12px 32px -8px rgba(16,24,40,.28), 0 0 0 1px rgba(16,24,40,.06); padding: 6px 0 8px; font-weight: 400; animation: folha-sobe .14s ease; }
 .et-pop-topo { display: grid; grid-template-columns: 32px 1fr 32px; align-items: center; padding: 2px 6px 6px; }
 .et-pop-topo strong { text-align: center; font-size: 13.5px; color: var(--suave); font-weight: 600; }
 .et-pop-topo .icone-botao { width: 30px; height: 30px; border: 0; background: none; }
@@ -2506,7 +2506,7 @@ body {
   .qd-recolhida span { writing-mode: initial; }
   .qd-coluna-nova { display: none; }
   .qd-coluna-nova.atual { display: block; }
-  .et-pop { left: auto; right: -4px; width: min(290px, calc(100vw - 32px)); }
+  .et-pop { width: min(290px, calc(100vw - 24px)); }
 }
 
 /* Tabela */

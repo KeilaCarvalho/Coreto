@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Icone } from "@/components/icone";
 import type { Coluna } from "@/components/producao/quadro";
 
@@ -18,15 +19,36 @@ export function MenuEtapa({ coluna, colunas, total, podeCriar, podeEditar, podeA
   const [aberto, setAberto] = useState(false);
   const [tela, setTela] = useState<"menu" | "mover" | "cor" | "ordenar" | "arquivar" | "excluir">("menu");
   const caixa = useRef<HTMLDivElement>(null);
+  const botao = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  // O menu flutua por cima de tudo (position: fixed), para não ser cortado pela rolagem do quadro.
+  const [pos, setPos] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
+  const posicionar = () => {
+    const r = botao.current?.getBoundingClientRect();
+    if (!r) return;
+    const largura = 290, margem = 12;
+    const left = Math.max(margem, Math.min(r.left - 8, window.innerWidth - largura - margem));
+    let top = r.bottom + 6;
+    const desejado = Math.min(520, window.innerHeight * 0.7);
+    if (window.innerHeight - top - margem < Math.min(desejado, 320)) top = Math.max(margem, window.innerHeight - margem - desejado);
+    setPos({ left, top, maxHeight: Math.max(200, Math.min(desejado, window.innerHeight - top - margem)) });
+  };
   const i = colunas.findIndex((c) => c.id === coluna.id);
 
   useEffect(() => {
     if (!aberto) return;
-    const fora = (e: PointerEvent) => { if (!caixa.current?.contains(e.target as Node)) setAberto(false); };
+    const fora = (e: PointerEvent) => { const t = e.target as Node; if (!caixa.current?.contains(t) && !pop.current?.contains(t)) setAberto(false); };
     const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") setAberto(false); };
+    const fecha = () => setAberto(false);
+    const rolou = (e: Event) => { if (!pop.current?.contains(e.target as Node)) fecha(); };
     window.addEventListener("pointerdown", fora);
     window.addEventListener("keydown", tecla);
-    return () => { window.removeEventListener("pointerdown", fora); window.removeEventListener("keydown", tecla); };
+    window.addEventListener("resize", fecha);
+    window.addEventListener("scroll", rolou, true);
+    return () => {
+      window.removeEventListener("pointerdown", fora); window.removeEventListener("keydown", tecla);
+      window.removeEventListener("resize", fecha); window.removeEventListener("scroll", rolou, true);
+    };
   }, [aberto]);
 
   const fazer = (f: () => void) => () => { f(); setAberto(false); };
@@ -34,12 +56,12 @@ export function MenuEtapa({ coluna, colunas, total, podeCriar, podeEditar, podeA
 
   return (
     <div className="et-menu" ref={caixa}>
-      <button type="button" className="et-mais" aria-label={`Ações da etapa ${coluna.nome}`} aria-expanded={aberto}
-        onClick={() => { setTela("menu"); setAberto((v) => !v); }} onPointerDown={(e) => e.stopPropagation()}>
+      <button type="button" ref={botao} className="et-mais" aria-label={`Ações da etapa ${coluna.nome}`} aria-expanded={aberto}
+        onClick={() => { setTela("menu"); if (!aberto) posicionar(); setAberto((v) => !v); }} onPointerDown={(e) => e.stopPropagation()}>
         <span aria-hidden>•••</span>
       </button>
-      {aberto && (
-        <div className="et-pop" role="menu" onPointerDown={(e) => e.stopPropagation()}>
+      {aberto && pos && createPortal(
+        <div className="et-pop" ref={pop} role="menu" style={pos ? { left: pos.left, top: pos.top, maxHeight: pos.maxHeight } : undefined} onPointerDown={(e) => e.stopPropagation()}>
           <div className="et-pop-topo">
             {tela !== "menu" ? <button type="button" className="icone-botao" onClick={() => setTela("menu")} aria-label="Voltar"><Icone nome="esquerda" tamanho={16} /></button> : <span />}
             <strong>{titulo}</strong>
@@ -102,7 +124,8 @@ export function MenuEtapa({ coluna, colunas, total, podeCriar, podeEditar, podeA
                   <button type="button" className="botao perigo pequeno" onClick={fazer(aoExcluir)}>Excluir etapa</button></>}
             </div>
           )}
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
