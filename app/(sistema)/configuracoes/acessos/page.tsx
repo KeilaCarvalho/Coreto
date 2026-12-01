@@ -34,13 +34,15 @@ function resumo(acoes: Set<string>) {
 export default async function Acessos() {
   const sessao = await exigir("configuracoes");
   const supabase = await supabaseServidor();
+  // Quem entrou e a que horas: só a administração (Keila) vê.
+  const souAdmin = sessao.pessoa?.perfil_id === "admin";
   const desde = new Date(Date.now() - 13 * 864e5).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
   const [{ data: pessoas }, { data: perfis }, { data: modulos }, { data: permissoes }, { data: acessos }] = await Promise.all([
     supabase.from("pessoas").select("id, nome, email, perfil_id, acesso_ativo, usuario_id, ultimo_acesso").is("arquivado_em", null).or("usuario_id.not.is.null,email.not.is.null").order("acesso_ativo").order("nome"),
     supabase.from("perfis").select("id, nome, descricao").order("nome"),
     supabase.from("modulos").select("id, nome").order("ordem"),
     supabase.from("perfil_permissoes").select("perfil_id, modulo_id, acao"),
-    supabase.from("acessos_dia").select("dia, primeiro, ultimo, vezes, pessoas(nome)").gte("dia", desde).order("dia", { ascending: false }).order("primeiro"),
+    souAdmin ? supabase.from("acessos_dia").select("dia, primeiro, ultimo, vezes, pessoas(nome)").gte("dia", desde).order("dia", { ascending: false }).order("primeiro") : Promise.resolve({ data: [] }),
   ]);
   const porDia = new Map<string, AcessoDia[]>();
   for (const a of (acessos ?? []) as unknown as AcessoDia[]) porDia.set(a.dia, [...(porDia.get(a.dia) ?? []), a]);
@@ -56,7 +58,7 @@ export default async function Acessos() {
           <div className="painel-topo"><div><h2>Pessoas com login</h2></div></div>
           <div className="tabela-rolagem">
             <table className="tabela cartoes-sempre">
-              <thead><tr><th>Pessoa</th><th>Situação</th><th>Último acesso</th><th>Perfil e acesso</th></tr></thead>
+              <thead><tr><th>Pessoa</th><th>Situação</th>{souAdmin && <th>Último acesso</th>}<th>Perfil e acesso</th></tr></thead>
               <tbody>
                 {lista.map((p) => (
                   <tr key={p.id}>
@@ -66,7 +68,7 @@ export default async function Acessos() {
                         : p.acesso_ativo ? <span className="etiqueta ok">Liberado</span>
                         : <span className="etiqueta alerta">Aguardando liberação</span>}
                     </td>
-                    <td className={p.ultimo_acesso && Date.now() - new Date(p.ultimo_acesso).getTime() < 15 * 60e3 ? "acesso-agora" : "acesso-quando"}>{p.usuario_id ? quando(p.ultimo_acesso) : "—"}</td>
+                    {souAdmin && <td className={p.ultimo_acesso && Date.now() - new Date(p.ultimo_acesso).getTime() < 15 * 60e3 ? "acesso-agora" : "acesso-quando"}>{p.usuario_id ? quando(p.ultimo_acesso) : "—"}</td>}
                     <td>
                       {podeEditar ? (
                         <FormAcao acao={salvarAcesso}>
@@ -111,7 +113,7 @@ export default async function Acessos() {
         )}
       </div>
 
-      {podeEditar && (
+      {souAdmin && (
         <section className="painel" style={{ marginTop: 20 }}>
           <div className="painel-topo"><div><h2>Quem usou o sistema</h2><p>Últimos 14 dias · primeiro e último horário em que cada pessoa mexeu no sistema</p></div></div>
           {porDia.size ? (
