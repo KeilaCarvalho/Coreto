@@ -2,7 +2,7 @@
 // Precisa estar cadastrada como "URL de redirecionamento" no app do Portal do Desenvolvedor do Conta Azul.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
-const TOKEN = "https://auth.contaazul.com/oauth2/token";
+const TOKEN = "https://api-v2.contaazul.com/oauth/token";
 const SISTEMA = "https://coreto-topaz.vercel.app/financeiro/contas";
 const RETORNO = `${Deno.env.get("SUPABASE_URL")}/functions/v1/contaazul-retorno`;
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });

@@ -5,8 +5,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const API = "https://api-v2.contaazul.com";
-const TOKEN = "https://auth.contaazul.com/oauth2/token";
-const AUTORIZAR = "https://auth.contaazul.com/login";
+const TOKEN = "https://api-v2.contaazul.com/oauth/token";
+const AUTORIZAR = "https://api-v2.contaazul.com/oauth/authorize";
 const RETORNO = `${Deno.env.get("SUPABASE_URL")}/functions/v1/contaazul-retorno`;
 const INICIO = "2026-08-01"; // primeiro vencimento que o robô traz (igual ao que já foi importado da planilha)
 
