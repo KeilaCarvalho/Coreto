@@ -35,7 +35,6 @@ export async function InicioComercial({ nome, mesPedido, veProducao }: { nome: s
   const mesAtual = hoje.slice(0, 7);
   const antD = new Date(`${mesAtual}-15T12:00:00Z`); antD.setUTCMonth(antD.getUTCMonth() - 1);
   const mesAnt = antD.toISOString().slice(0, 7);
-  const mesGraf = mesPedido === mesAnt ? mesAnt : mesAtual;
   const vazio = { data: null } as const;
 
   const [diasR, mesesR, sincR, regrasR, anivR, retornosR, colunasR, opsR] = await Promise.all([
@@ -65,6 +64,8 @@ export async function InicioComercial({ nome, mesPedido, veProducao }: { nome: s
   const diaHoje = Number(hoje.slice(8, 10));
   const vendasMes = totalMes(mesAtual);
   const antMesmoPeriodo = totalMes(mesAnt, diaHoje);
+  // Gráfico: o mês pedido; no começo do mês, sem venda ainda, abre no mês passado.
+  const mesGraf = mesPedido === mesAnt || (mesPedido !== mesAtual && vendasMes === 0) ? mesAnt : mesAtual;
   const ritmo = antMesmoPeriodo > 0 ? Math.round((vendasMes / antMesmoPeriodo - 1) * 100) : null;
 
   // Métricas do mês (atendimentos, ticket, previsão) somando as lojas
@@ -91,8 +92,16 @@ export async function InicioComercial({ nome, mesPedido, veProducao }: { nome: s
 
   // Comissões do mês: venda de cada vendedora × percentual da folha
   const regras = ((regrasR.data ?? []) as Regra[]).map((r) => ({ ...r, percentual: n(r.percentual) }));
-  const vendMes = somarPares(((mesesR.data ?? []) as Mes[]).filter((x) => x.mes.startsWith(mesAtual)).map((x) => x.vendedoras ?? []));
-  const vendMesDias = vendMes.length ? vendMes : somarPares([...porDia].filter(([d]) => d.startsWith(mesAtual)).flatMap(([, x]) => x.vend));
+  // O HeraDash repete as vendedoras do mês em cada loja: fica o maior valor de cada nome (não soma).
+  const vendasDoMes = (m: string) => {
+    const mx = new Map<string, number>();
+    for (const x of ((mesesR.data ?? []) as Mes[]).filter((y) => y.mes.startsWith(m))) for (const p of x.vendedoras ?? []) mx.set(p.x, Math.max(mx.get(p.x) ?? 0, n(p.y)));
+    const l = [...mx].map(([x, y]) => ({ x, y })).filter((p) => p.y);
+    return l.length ? l : somarPares([...porDia].filter(([d]) => d.startsWith(m)).flatMap(([, x]) => x.vend)).filter((p) => p.y);
+  };
+  const vendAtual = vendasDoMes(mesAtual);
+  const mesCom = vendAtual.length ? mesAtual : mesAnt; // começo do mês sem venda: mostra o mês passado
+  const vendMesDias = vendAtual.length ? vendAtual : vendasDoMes(mesAnt);
   const casar = (x: string) => regras.find((r) => r.nome_vendas && (r.nome_vendas.toUpperCase().startsWith(x.toUpperCase().trim()) || x.toUpperCase().startsWith(r.nome_vendas.toUpperCase())));
   const comissoes = vendMesDias.filter((v) => v.y).map((v) => { const r = casar(v.x); return { nome: r?.nome ?? primeiro(v.x), vendido: v.y, pct: r?.percentual ?? null, comissao: r ? v.y * r.percentual : null }; })
     .sort((a, b) => b.vendido - a.vendido);
@@ -100,8 +109,9 @@ export async function InicioComercial({ nome, mesPedido, veProducao }: { nome: s
   const totalComissoes = comissoes.reduce((t, c) => t + (c.comissao ?? 0), 0);
 
   // Mais vendidos do mês
-  const produtos = ((mesesR.data ?? []) as Mes[]).filter((x) => x.mes.startsWith(mesAtual)).flatMap((x) => x.produtos ?? [])
-    .sort((a, b) => n(b.VLR_TOTAL) - n(a.VLR_TOTAL)).slice(0, 6);
+  const topDo = (m: string) => ((mesesR.data ?? []) as Mes[]).filter((x) => x.mes.startsWith(m)).flatMap((x) => x.produtos ?? []).sort((a, b) => n(b.VLR_TOTAL) - n(a.VLR_TOTAL)).slice(0, 6);
+  const mesTop = topDo(mesAtual).length ? mesAtual : mesAnt;
+  const produtos = topDo(mesTop);
 
   const aniv = (anivR.data ?? []) as Aniv[];
   const anivHoje = aniv.filter((a) => a.dia === hoje);
@@ -138,7 +148,7 @@ export async function InicioComercial({ nome, mesPedido, veProducao }: { nome: s
             selo={ritmo != null ? { texto: `${ritmo >= 0 ? "▲" : "▼"} ${Math.abs(ritmo)}%`, tipo: ritmo >= 0 ? "sobe" : "desce" } : undefined}
             nota={ritmo != null ? `vs. 1 a ${diaHoje} de ${nomeMes(mesAnt)}` : `${nomeMes(mesAnt)} fechou em ${reais(totalMes(mesAnt))}`} href="/comercial/vendas" />
           <Cartao titulo="Ticket médio" icone="caixa" valor={reais(mAt.ticket || mAn.ticket)} nota={mAt.atendimentos ? `${numero(mAt.atendimentos)} atendimentos · ${numero(mAt.pecas)} peças` : `em ${nomeMes(mesAnt)}: ${numero(mAn.atendimentos)} atendimentos`} />
-          <Cartao titulo="Comissões do mês" icone="folha" valor={reais(totalComissoes)} nota={comissoes.length ? `${comissoes.length} ${comissoes.length === 1 ? "vendedora" : "vendedoras"} com venda` : "nenhuma venda ainda"} />
+          <Cartao titulo={`Comissões de ${nomeMes(mesCom)}`} icone="folha" valor={reais(totalComissoes)} nota={comissoes.length ? `${comissoes.length} ${comissoes.length === 1 ? "vendedora" : "vendedoras"} com venda` : "nenhuma venda ainda"} />
         </div>
 
         <section className="painel c12 ini-hoje">
@@ -161,7 +171,7 @@ export async function InicioComercial({ nome, mesPedido, veProducao }: { nome: s
             <div><h2>Vendas dia a dia · {nomeMes(mesGraf)}</h2><p>{reais(totalGraf)} em {diasComVenda} {diasComVenda === 1 ? "dia" : "dias"} com venda{mesGraf === mesAtual && mAt.previsao > 0 ? ` · previsão do mês ${reais(mAt.previsao)}` : ""}</p></div>
             <nav className="abas" aria-label="Mês do gráfico">
               <Link href={`/?mes=${mesAnt}`} className={mesGraf === mesAnt ? "ativa" : undefined} scroll={false}>{nomeMes(mesAnt).slice(0, 3)}</Link>
-              <Link href="/" className={mesGraf === mesAtual ? "ativa" : undefined} scroll={false}>{nomeMes(mesAtual).slice(0, 3)}</Link>
+              <Link href={`/?mes=${mesAtual}`} className={mesGraf === mesAtual ? "ativa" : undefined} scroll={false}>{nomeMes(mesAtual).slice(0, 3)}</Link>
             </nav>
           </div>
           <div style={{ padding: "0 20px 18px" }}>
@@ -170,7 +180,7 @@ export async function InicioComercial({ nome, mesPedido, veProducao }: { nome: s
         </section>
 
         <section className="painel c5">
-          <div className="painel-topo"><div><h2>Comissões de {nomeMes(mesAtual)}</h2><p>Venda de cada uma × percentual da folha</p></div></div>
+          <div className="painel-topo"><div><h2>Comissões de {nomeMes(mesCom)}</h2><p>{mesCom === mesAtual ? "Até agora: venda de cada uma × percentual da folha" : `${nomeMes(mesAtual)} ainda sem venda · mostrando o mês passado`}</p></div></div>
           {comissoes.length ? (
             <div className="etapas">
               {comissoes.map((c) => (
@@ -185,7 +195,7 @@ export async function InicioComercial({ nome, mesPedido, veProducao }: { nome: s
         </section>
 
         <section className="painel c7">
-          <div className="painel-topo"><div><h2>Mais vendidos de {nomeMes(mesAtual)}</h2><p>Pelo valor vendido no HeraDash</p></div><Link className="botao secundario pequeno" href="/comercial/vendas">Ver tudo</Link></div>
+          <div className="painel-topo"><div><h2>Mais vendidos de {nomeMes(mesTop)}</h2><p>Pelo valor vendido no HeraDash</p></div><Link className="botao secundario pequeno" href="/comercial/vendas">Ver tudo</Link></div>
           {produtos.length ? (
             <ul className="ini-top">
               {produtos.map((p, i) => (
