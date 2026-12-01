@@ -139,6 +139,16 @@ async function buscarTodas(tipo: Tipo, filtros: Record<string, string | undefine
   return todas;
 }
 
+/** A API aceita no máximo 365 dias de vencimento por busca: divide o período em pedaços. */
+async function buscarPeriodo(tipo: Tipo, de: string, ate: string, filtros: Record<string, string | undefined> = {}): Promise<Item[]> {
+  const todas = new Map<string, Item>();
+  for (let ini = de; ini <= ate; ini = somarDias(ini, 360)) {
+    const fim = somarDias(ini, 359) < ate ? somarDias(ini, 359) : ate;
+    for (const i of await buscarTodas(tipo, { ...filtros, data_vencimento_de: ini, data_vencimento_ate: fim })) todas.set(i.id, i);
+  }
+  return [...todas.values()];
+}
+
 type Conta = { id: string; nome: string };
 async function contasFinanceiras(): Promise<Conta[]> {
   const lista: Conta[] = [];
@@ -160,19 +170,19 @@ const situacao = (i: Item) => SITUACAO[(i.status_traduzido ?? i.status ?? "").to
 async function puxar(tipo: Tipo, de: string, ate: string, contas: Conta[]) {
   const porId = new Map<string, { item: Item; conta: string | null }>();
   for (const c of contas) {
-    for (const item of await buscarTodas(tipo, { data_vencimento_de: de, data_vencimento_ate: ate, ids_contas_financeiras: c.id })) porId.set(item.id, { item, conta: c.nome });
+    for (const item of await buscarPeriodo(tipo, de, ate, { ids_contas_financeiras: c.id })) porId.set(item.id, { item, conta: c.nome });
   }
   // O que não tem conta financeira (ou de conta que não veio na lista) entra sem banco.
-  for (const item of await buscarTodas(tipo, { data_vencimento_de: de, data_vencimento_ate: ate })) if (!porId.has(item.id)) porId.set(item.id, { item, conta: null });
+  for (const item of await buscarPeriodo(tipo, de, ate)) if (!porId.has(item.id)) porId.set(item.id, { item, conta: null });
   return [...porId.values()];
 }
 
 /** Datas de pagamento: o "buscar" filtra por data de pagamento, mas não devolve a data — então perguntamos dia a dia. */
-async function datasDePagamento(tipo: Tipo, de: string, ate: string) {
+async function datasDePagamento(tipo: Tipo, de: string, ate: string, vencDe: string, vencAte: string) {
   const datas = new Map<string, string>();
   for (let d = de; d <= ate; d = somarDias(d, 1)) {
     try {
-      for (const i of await buscarTodas(tipo, { data_vencimento_de: "2020-01-01", data_vencimento_ate: "2030-12-31", data_pagamento_de: d, data_pagamento_ate: d })) datas.set(i.id, d);
+      for (const i of await buscarPeriodo(tipo, vencDe, vencAte, { data_pagamento_de: d, data_pagamento_ate: d })) datas.set(i.id, d);
     } catch (e) { erros.push(`${tipo} pagos em ${d}: ${e instanceof Error ? e.message : e}`); }
   }
   return datas;
@@ -189,7 +199,7 @@ async function sincronizar(origem: string) {
   const { data: cx } = await sb.from("contaazul_conexao").select("pago_ate").eq("id", 1).maybeSingle();
   // Na 1ª vez olha só os últimos 30 dias: o histórico já veio com data de pagamento pela planilha.
   const desdePago = cx?.pago_ate ? somarDias(cx.pago_ate, -3) : somarDias(hoje, -30);
-  const [pagosP, pagosR] = [await datasDePagamento("contas-a-pagar", desdePago, hoje), await datasDePagamento("contas-a-receber", desdePago, hoje)];
+  const [pagosP, pagosR] = [await datasDePagamento("contas-a-pagar", desdePago, hoje, de, ate), await datasDePagamento("contas-a-receber", desdePago, hoje, de, ate)];
 
   // O que já estava gravado: mantém data de pagamento antiga, nota fiscal, forma etc. (vindos da planilha).
   const antigasP: Record<string, unknown>[] = [];
