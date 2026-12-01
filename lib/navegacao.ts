@@ -26,7 +26,7 @@ export const MENU: GrupoMenu[] = [
     { rotulo: "Movimentações", href: "/estoque/movimentacoes", modulo: "estoque", icone: "movimentos" },
   ] },
   { rotulo: "Vendas", itens: [
-    { rotulo: "Caixa", href: "/em-breve/caixa", modulo: "comercial", icone: "caixa", fase: "F3" },
+    { rotulo: "Caixa", href: "/comercial/caixa", modulo: "comercial", icone: "caixa" },
     { rotulo: "Vendas", href: "/comercial/vendas", modulo: "comercial", acao: "aprovar", icone: "quadro" },
     { rotulo: "Clientes", href: "/comercial/clientes", modulo: "comercial", icone: "clientes" },
     { rotulo: "Importar relatórios", href: "/comercial/relatorios", modulo: "relatorios", icone: "arquivo" },

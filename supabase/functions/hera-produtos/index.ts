@@ -21,8 +21,14 @@ async function entrar(): Promise<string> {
   return cookie;
 }
 let cookie = "";
-async function api<T>(caminho: string, tentativa = 0): Promise<T | null> {
-  const r = await fetch(`${BASE}${caminho}`, { headers: { cookie } });
+async function api<T>(caminho: string, tentativa = 0, rede = 0): Promise<T | null> {
+  let r: Response;
+  try { r = await fetch(`${BASE}${caminho}`, { headers: { cookie } }); }
+  catch (e) { // conexão caiu no meio: tenta de novo duas vezes
+    if (rede >= 2) throw e;
+    await new Promise((ok) => setTimeout(ok, 1500 * (rede + 1)));
+    return api<T>(caminho, tentativa, rede + 1);
+  }
   if ((r.status === 401 || r.status === 403) && tentativa === 0) { cookie = await entrar(); return api<T>(caminho, 1); }
   if (!r.ok) return null;
   try { return JSON.parse(await r.text()) as T; } catch { return null; }

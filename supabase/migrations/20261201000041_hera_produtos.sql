@@ -10,6 +10,8 @@ declare
   p jsonb; v jsonb;
   loja uuid := (select id from public.locais_estoque where tipo = 'loja' order by criado_em limit 1);
   prod uuid; gr uuid; col uuid; cat uuid; cor uuid; var uuid; ref text;
+  -- quando o caixa daqui assumir, o saldo da Loja para de seguir o Hera (hera_sessao.estoque_loja_hera, migração 42)
+  pelo_hera boolean := coalesce((select estoque_loja_hera from public.hera_sessao where id = 1), true);
   tams text[]; atual int; alvo int;
   n_prod int := 0; n_novos int := 0; n_var int := 0; n_aj int := 0;
   ordem_tam constant text[] := array['PP','P','M','G','GG','XG','XGG','EG','EGG','U','UN','34','36','38','40','42','44','46','48','50'];
@@ -20,6 +22,7 @@ begin
     select array_agg(t order by coalesce(array_position(ordem_tam, upper(t)), 999), t) into tams
     from (select distinct x->>'tamanho' t from jsonb_array_elements(p->'variantes') x) s;
     if tams is null then
+      if not pelo_hera then continue; end if;
       -- produto que já estava no sistema e acabou no Hera: zera o saldo da Loja de tudo dele
       for var, atual in
         select s.variante_id, s.saldo from public.saldos_estoque s join public.variantes v2 on v2.id = s.variante_id
@@ -103,6 +106,7 @@ begin
       end if;
 
       -- saldo da Loja = estoque do Hera
+      if not pelo_hera then continue; end if;
       select coalesce(sum(case when local_destino_id = loja then quantidade else -quantidade end), 0) into atual
         from public.movimentacoes_estoque where variante_id = var and (local_destino_id = loja or local_origem_id = loja);
       alvo := greatest(coalesce((v->>'qtd')::int, 0), 0);
@@ -117,6 +121,7 @@ begin
       end if;
     end loop;
 
+    if not pelo_hera then continue; end if;
     -- cor/tamanho que sumiu do Hera (sem peça): zera o saldo da Loja
     for var, atual in
       select v2.id, s.saldo from public.variantes v2 join public.saldos_estoque s on s.variante_id = v2.id and s.local_id = loja
