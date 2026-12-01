@@ -9,7 +9,7 @@ returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   p jsonb; v jsonb;
   loja uuid := (select id from public.locais_estoque where tipo = 'loja' order by criado_em limit 1);
-  prod uuid; gr uuid; col uuid; cat uuid; cor uuid; var uuid;
+  prod uuid; gr uuid; col uuid; cat uuid; cor uuid; var uuid; ref text;
   tams text[]; atual int; alvo int;
   n_prod int := 0; n_novos int := 0; n_var int := 0; n_aj int := 0;
   ordem_tam constant text[] := array['PP','P','M','G','GG','XG','XGG','EG','EGG','U','UN','34','36','38','40','42','44','46','48','50'];
@@ -55,15 +55,25 @@ begin
 
     prod := null;
     select id into prod from public.produtos where hera_codigo = (p->>'codigo')::int;
+    -- Produto já cadastrado aqui com a mesma referência (e ainda sem vínculo): passa a ser o do Hera.
+    if prod is null then
+      select id into prod from public.produtos where upper(referencia) = upper(p->>'referencia') and hera_codigo is null limit 1;
+      if prod is not null then update public.produtos set hera_codigo = (p->>'codigo')::int where id = prod; end if;
+    end if;
+    -- O Hera tem referências repetidas em produtos diferentes: a segunda ganha o código no fim.
+    ref := p->>'referencia';
+    if exists (select 1 from public.produtos where upper(referencia) = upper(ref) and id is distinct from prod) then
+      ref := ref || '-' || (p->>'codigo');
+    end if;
     if prod is null then
       insert into public.produtos (hera_codigo, referencia, nome, grade_id, colecao_id, categoria_id, preco_venda)
-      values ((p->>'codigo')::int, p->>'referencia', p->>'nome', gr, col, cat, nullif(p->>'preco','')::numeric)
+      values ((p->>'codigo')::int, ref, p->>'nome', gr, col, cat, nullif(p->>'preco','')::numeric)
       returning id into prod;
       n_novos := n_novos + 1;
     else
-      update public.produtos set referencia = p->>'referencia', nome = p->>'nome', preco_venda = nullif(p->>'preco','')::numeric,
+      update public.produtos set referencia = ref, nome = p->>'nome', preco_venda = nullif(p->>'preco','')::numeric,
         colecao_id = coalesce(col, colecao_id), categoria_id = coalesce(cat, categoria_id)
-      where id = prod and (referencia, nome, preco_venda) is distinct from (p->>'referencia', p->>'nome', nullif(p->>'preco','')::numeric);
+      where id = prod and (referencia, nome, preco_venda) is distinct from (ref, p->>'nome', nullif(p->>'preco','')::numeric);
     end if;
     n_prod := n_prod + 1;
 
