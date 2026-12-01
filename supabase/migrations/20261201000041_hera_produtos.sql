@@ -59,11 +59,14 @@ begin
       cor := null;
       select id into cor from public.cores where hera_codigo = (v->>'cor_codigo')::int;
       if cor is null then
-        select id into cor from public.cores where public.normalizar_nome(nome) = public.normalizar_nome(v->>'cor_nome') and hera_codigo is null limit 1;
+        -- mesma cor pelo nome (o Hera às vezes tem duas cores com o mesmo nome: usa a que já existe)
+        select id into cor from public.cores where arquivado_em is null
+          and (lower(nome) = lower(v->>'cor_nome') or public.normalizar_nome(nome) = public.normalizar_nome(v->>'cor_nome'))
+          order by (hera_codigo is null) desc limit 1;
         if cor is null then
           insert into public.cores (nome, hera_codigo) values (initcap(lower(v->>'cor_nome')), (v->>'cor_codigo')::int) returning id into cor;
         else
-          update public.cores set hera_codigo = (v->>'cor_codigo')::int where id = cor;
+          update public.cores set hera_codigo = (v->>'cor_codigo')::int where id = cor and hera_codigo is null;
         end if;
       end if;
       insert into public.produto_cores (produto_id, cor_id) values (prod, cor) on conflict do nothing;
