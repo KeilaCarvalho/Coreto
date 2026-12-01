@@ -49,8 +49,11 @@ async function rodarPagina(pagina: number) {
   const { data: ses } = await sb.from("hera_sessao").select("cookie, expira").eq("id", 1).maybeSingle();
   cookie = ses?.cookie && ses.expira && new Date(ses.expira).getTime() > Date.now() + 5 * 60e3 ? ses.cookie : await entrar();
 
-  const lista = await api<{ data: ProdHera[]; total: number }>(`/api/produtos?loja=${LOJA}&page=${pagina}&limit=${POR_PAGINA}&search=`);
-  if (!lista) throw new Error("O HeraDash não devolveu a lista de produtos.");
+  // Pega o catálogo inteiro de uma vez e ordena pelo código: a paginação do HeraDash não tem ordem fixa.
+  const tudo = await api<{ data: ProdHera[]; total: number }>(`/api/produtos?loja=${LOJA}&page=1&limit=5000&search=`);
+  if (!tudo?.data?.length) throw new Error("O HeraDash não devolveu a lista de produtos.");
+  const ordenados = [...new Map(tudo.data.map((p) => [p.CODE_PROD, p])).values()].sort((a, b) => a.CODE_PROD - b.CODE_PROD);
+  const lista = { data: ordenados.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA), total: ordenados.length };
   const { data: ja } = await sb.from("produtos").select("hera_codigo").not("hera_codigo", "is", null).limit(5000);
   const existentes = new Set((ja ?? []).map((p) => p.hera_codigo as number));
 
