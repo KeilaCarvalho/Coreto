@@ -2596,3 +2596,6 @@ body {
 .vp-valor small { font-size: 11.5px; color: var(--suave); }
 @media (max-width: 900px) { .vp-grade { grid-template-columns: 1fr; } .vp-barras { padding: 0 16px 16px; } .vp-barras li { grid-template-columns: minmax(80px, 120px) minmax(0, 1fr) 60px; } }
 @media (max-width: 900px) { .qd-vistas button { flex: 0 0 auto; } }
+
+/* ── Conta Azul ── */
+.hera-ponto.desligado { background: var(--tenue, #9ca3af); box-shadow: 0 0 0 4px rgba(156, 163, 175, 0.18); }

@@ -12,14 +12,16 @@ import { hojeSP } from "@/lib/tarefas";
 import { dataCurta, quando, reais } from "@/lib/formatos";
 import { importarContasPagar, marcarNota } from "./acoes";
 import { AnaliseContas } from "./analise";
+import { FaixaContaAzul } from "@/components/contaazul/faixa";
+import { estadoContaAzul } from "@/lib/contaazul";
 
 export const metadata = { title: "Contas a pagar" };
 
 type Saldo = { nome: string; valor: number };
 
-export default async function ContasPagar({ searchParams }: { searchParams: Promise<{ aba?: string; mes?: string }> }) {
+export default async function ContasPagar({ searchParams }: { searchParams: Promise<{ aba?: string; mes?: string; caerro?: string }> }) {
   const sessao = await exigir("financeiro");
-  const { aba, mes: mesParam } = await searchParams;
+  const { aba, mes: mesParam, caerro } = await searchParams;
   const supabase = await supabaseServidor();
   const hoje = hojeSP();
   // Cobrança é só de quem lança (a Diretoria só vê a Análise).
@@ -65,17 +67,23 @@ export default async function ContasPagar({ searchParams }: { searchParams: Prom
   const atrasadas = cobradas.filter((c) => diasPara(c.vencimento, hoje) < 0);
   const lista = cobradas;
   const ultima = ultimaR.data?.importado_em as string | undefined;
+  const ca = await estadoContaAzul(supabase);
   const dataFluxo = fluxoR.data?.data as string | undefined;
 
   return (
     <>
       <Cabecalho
         titulo="Contas a pagar"
-        descricao={`Todas as contas do Conta Azul, dos meses passados e futuros. ${ultima ? `Última importação do Conta Azul: ${quando(ultima)}.` : "Ainda não tem importação do Conta Azul."}`}
+        descricao={ca.conectado ? "Todas as contas do Conta Azul, dos meses passados e futuros. Vêm sozinhas de hora em hora." : `Todas as contas do Conta Azul, dos meses passados e futuros. ${ultima ? `Última importação do Conta Azul: ${quando(ultima)}.` : "Ainda não tem importação do Conta Azul."}`}
         trilha={[{ rotulo: "Financeiro", href: "/financeiro/fluxo" }]}
-        acoes={podeImportar && <Link className="botao" href="?importar=1" scroll={false}><Icone nome="entrada" />Importar do Conta Azul</Link>}
+        acoes={<>
+          <Link className="botao leve" href="/financeiro/receber"><Icone nome="entrada" />Contas a receber</Link>
+          {podeImportar && !ca.conectado && <Link className="botao" href="?importar=1" scroll={false}><Icone nome="entrada" />Importar do Conta Azul</Link>}
+        </>}
       />
       <Suspense><AvisoDaUrl /></Suspense>
+      {caerro && <p className="aviso erro" role="alert">{caerro}</p>}
+      <FaixaContaAzul conectado={ca.conectado} quando={ca.quando} erro={ca.erro} podeConectar={podeImportar} />
 
       {ultima && podeImportar && (
         <nav className="abas cp-abas" aria-label="Visão">
@@ -132,7 +140,7 @@ export default async function ContasPagar({ searchParams }: { searchParams: Prom
 
           <section className="painel">
             <div className="painel-topo">
-              <div><h2>Vencimentos do mês</h2><p>Em aberto no Santander, na Caixa e nos cartões dos dois. Some daqui quando for baixada no Conta Azul e você importar de novo.</p></div>
+              <div><h2>Vencimentos do mês</h2><p>Em aberto no Santander, na Caixa e nos cartões dos dois. Some daqui quando for baixada no Conta Azul.</p></div>
             </div>
             {lista.length ? (
               <div className="tabela-rolagem">

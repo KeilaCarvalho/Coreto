@@ -37,3 +37,28 @@ export async function marcarNota(dados: FormData) {
   else await supabase.from("contas_pagar_nota_ok").upsert({ chave });
   revalidatePath("/financeiro/contas");
 }
+
+/** Pede ao robô o link de autorização do Conta Azul (só quem lança no financeiro). */
+export async function conectarContaAzul(): Promise<{ url?: string; erro?: string }> {
+  const supabase = await supabaseServidor();
+  const { data, error } = await supabase.functions.invoke("contaazul-sincronizar", { body: { acao: "conectar" } });
+  if (error) {
+    let msg = "Não consegui preparar a conexão agora.";
+    try { const corpo = await (error as { context?: Response }).context?.json(); if (corpo?.erro) msg = corpo.erro; } catch { /* sem corpo */ }
+    return { erro: msg };
+  }
+  const r = data as { url?: string; erro?: string };
+  return r?.url ? { url: r.url } : { erro: r?.erro ?? "Não consegui preparar a conexão agora." };
+}
+
+/** Puxa do Conta Azul agora (o robô também roda sozinho de hora em hora). */
+export async function atualizarContaAzul(): Promise<{ ok: boolean; mensagem: string }> {
+  const supabase = await supabaseServidor();
+  const { data, error } = await supabase.functions.invoke("contaazul-sincronizar", { body: { origem: "botao" } });
+  if (error) return { ok: false, mensagem: "Não consegui falar com o Conta Azul agora. Tente de novo em alguns minutos." };
+  const r = data as { ok?: boolean; erro?: string; resumo?: { pagar: number; receber: number } };
+  revalidatePath("/financeiro/contas");
+  revalidatePath("/financeiro/receber");
+  revalidatePath("/");
+  return r?.ok ? { ok: true, mensagem: `Atualizado: ${r.resumo?.pagar ?? 0} contas a pagar e ${r.resumo?.receber ?? 0} a receber.` } : { ok: false, mensagem: r?.erro ?? "O Conta Azul não respondeu." };
+}

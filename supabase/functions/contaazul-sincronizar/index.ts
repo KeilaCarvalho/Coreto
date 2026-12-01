@@ -1,0 +1,239 @@
+// Robô do Conta Azul: puxa contas a pagar e a receber (em aberto, pagas e vencimentos) pela API oficial
+// e grava em contas_pagar / contas_receber. Roda de hora em hora pelo pg_cron e pelo botão "Atualizar agora".
+// Também prepara a conexão (acao "conectar"): devolve o link de autorização do Conta Azul.
+// Segredos: CONTAAZUL_CLIENT_ID e CONTAAZUL_CLIENT_SECRET (painel do Supabase → Edge Functions → Secrets).
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+
+const API = "https://api-v2.contaazul.com";
+const TOKEN = "https://auth.contaazul.com/oauth2/token";
+const AUTORIZAR = "https://login.contaazul.com/#/oauth/authorize";
+const RETORNO = `${Deno.env.get("SUPABASE_URL")}/functions/v1/contaazul-retorno`;
+const INICIO = "2026-08-01"; // primeiro vencimento que o robô traz (igual ao que já foi importado da planilha)
+
+const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+const hojeSP = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+const somarDias = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const r2 = (n: unknown) => Math.round((Number(n) || 0) * 100) / 100;
+
+function credenciais() {
+  const env = Object.entries(Deno.env.toObject()).map(([k, v]) => [k.trim().toUpperCase(), v.trim()] as const);
+  const ler = (n: string) => env.find(([k]) => k === n)?.[1];
+  const id = ler("CONTAAZUL_CLIENT_ID"), segredo = ler("CONTAAZUL_CLIENT_SECRET");
+  if (!id || !segredo) {
+    const parecidos = Object.keys(Deno.env.toObject()).filter((k) => /conta|azul|client/i.test(k));
+    throw new Error(`Falta cadastrar CONTAAZUL_CLIENT_ID e CONTAAZUL_CLIENT_SECRET nos segredos das Edge Functions.${parecidos.length ? ` Encontrei: ${parecidos.join(", ")}.` : ""}`);
+  }
+  return { id, segredo };
+}
+
+// ── Conectar: só quem lança no financeiro. Gera o "state" e devolve o link do Conta Azul. ──
+async function conectar(req: Request) {
+  const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const { data: u } = await sb.auth.getUser(jwt);
+  if (!u?.user) return json({ erro: "Entre no sistema para conectar o Conta Azul." }, 401);
+  const comoUsuario = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: `Bearer ${jwt}` } }, auth: { persistSession: false } });
+  const { data: pode } = await comoUsuario.rpc("tem_permissao", { p_modulo: "financeiro", p_acao: "criar" });
+  if (!pode) return json({ erro: "Seu perfil não pode conectar o Conta Azul." }, 403);
+  const { id } = credenciais();
+  const estado = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
+  await sb.from("contaazul_conexao").upsert({ id: 1, estado, estado_por: u.user.id, estado_em: new Date().toISOString() });
+  const q = new URLSearchParams({ response_type: "code", client_id: id, redirect_uri: RETORNO, state: estado, scope: "openid profile aws.cognito.signin.user.admin" });
+  return json({ url: `${AUTORIZAR}?${q.toString().replace(/%20/g, "+")}` });
+}
+
+// ── Token: renova quando falta menos de 5 min (o refresh_token gira a cada renovação). ──
+async function token(): Promise<string> {
+  const { data: c } = await sb.from("contaazul_conexao").select("access_token, refresh_token, expira_em").eq("id", 1).maybeSingle();
+  if (!c?.refresh_token) throw new Error("O Conta Azul ainda não foi conectado. Clique em “Conectar Conta Azul”.");
+  if (c.access_token && c.expira_em && new Date(c.expira_em).getTime() > Date.now() + 5 * 60e3) return c.access_token;
+  const { id, segredo } = credenciais();
+  const r = await fetch(TOKEN, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: `Basic ${btoa(`${id}:${segredo}`)}` },
+    body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: c.refresh_token, client_id: id }),
+  });
+  const t = await r.json().catch(() => ({}));
+  if (!r.ok || !t.access_token) throw new Error(`O Conta Azul recusou a renovação do acesso (status ${r.status}). Conecte de novo.`);
+  await sb.from("contaazul_conexao").update({
+    access_token: t.access_token, refresh_token: t.refresh_token ?? c.refresh_token,
+    expira_em: new Date(Date.now() + (Number(t.expires_in) || 3600) * 1000).toISOString(),
+  }).eq("id", 1);
+  return t.access_token;
+}
+
+let acesso = "";
+const erros: string[] = [];
+async function api<T>(caminho: string, params: Record<string, string | number | undefined> = {}, tentativa = 0): Promise<T> {
+  const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)]));
+  const r = await fetch(`${API}${caminho}?${q}`, { headers: { Authorization: `Bearer ${acesso}`, Accept: "application/json" } });
+  if (r.status === 429 && tentativa < 4) { await new Promise((ok) => setTimeout(ok, 1500 * (tentativa + 1))); return api<T>(caminho, params, tentativa + 1); }
+  if (r.status === 401 && tentativa === 0) { await sb.from("contaazul_conexao").update({ expira_em: null }).eq("id", 1); acesso = await token(); return api<T>(caminho, params, 1); }
+  if (!r.ok) throw new Error(`Conta Azul ${caminho}: status ${r.status} ${(await r.text()).slice(0, 200)}`);
+  return await r.json() as T;
+}
+
+type Nome = { id?: string; nome?: string } | null;
+type Item = {
+  id: string; descricao?: string; data_vencimento: string; data_competencia?: string; status?: string; status_traduzido?: string;
+  total?: number; pago?: number; nao_pago?: number; categorias?: Nome[]; fornecedor?: Nome; cliente?: Nome;
+};
+type Pagina = { itens_totais?: number; itens?: Item[] };
+type Tipo = "contas-a-pagar" | "contas-a-receber";
+
+async function buscarTodas(tipo: Tipo, filtros: Record<string, string | undefined>): Promise<Item[]> {
+  const todas: Item[] = [];
+  for (let pagina = 1; pagina <= 100; pagina++) {
+    const p = await api<Pagina>(`/v1/financeiro/eventos-financeiros/${tipo}/buscar`, { pagina, tamanho_pagina: 1000, ...filtros });
+    const itens = p.itens ?? [];
+    todas.push(...itens);
+    if (itens.length < 1000) break;
+  }
+  return todas;
+}
+
+type Conta = { id: string; nome: string };
+async function contasFinanceiras(): Promise<Conta[]> {
+  const lista: Conta[] = [];
+  for (let pagina = 1; pagina <= 20; pagina++) {
+    const p = await api<{ itens?: { id: string; nome: string }[] }>("/v1/conta-financeira", { pagina, tamanho_pagina: 100 });
+    lista.push(...(p.itens ?? []).map((c) => ({ id: c.id, nome: c.nome })));
+    if ((p.itens ?? []).length < 100) break;
+  }
+  return lista;
+}
+
+const SITUACAO: Record<string, string> = {
+  EM_ABERTO: "Em aberto", PENDENTE: "Em aberto", ATRASADO: "Atrasado", RECEBIDO: "Quitado", QUITADO: "Quitado",
+  RECEBIDO_PARCIAL: "Quitado parcial", RENEGOCIADO: "Renegociado", PERDIDO: "Perdido", CANCELADO: "Cancelado",
+};
+const situacao = (i: Item) => SITUACAO[(i.status_traduzido ?? i.status ?? "").toUpperCase()] ?? (i.status_traduzido ?? i.status ?? null);
+
+/** Todas as parcelas do período, cada uma com o nome da conta financeira (o "buscar" não traz a conta). */
+async function puxar(tipo: Tipo, de: string, ate: string, contas: Conta[]) {
+  const porId = new Map<string, { item: Item; conta: string | null }>();
+  for (const c of contas) {
+    for (const item of await buscarTodas(tipo, { data_vencimento_de: de, data_vencimento_ate: ate, ids_contas_financeiras: c.id })) porId.set(item.id, { item, conta: c.nome });
+  }
+  // O que não tem conta financeira (ou de conta que não veio na lista) entra sem banco.
+  for (const item of await buscarTodas(tipo, { data_vencimento_de: de, data_vencimento_ate: ate })) if (!porId.has(item.id)) porId.set(item.id, { item, conta: null });
+  return [...porId.values()];
+}
+
+/** Datas de pagamento: o "buscar" filtra por data de pagamento, mas não devolve a data — então perguntamos dia a dia. */
+async function datasDePagamento(tipo: Tipo, de: string, ate: string) {
+  const datas = new Map<string, string>();
+  for (let d = de; d <= ate; d = somarDias(d, 1)) {
+    try {
+      for (const i of await buscarTodas(tipo, { data_vencimento_de: "2020-01-01", data_vencimento_ate: "2030-12-31", data_pagamento_de: d, data_pagamento_ate: d })) datas.set(i.id, d);
+    } catch (e) { erros.push(`${tipo} pagos em ${d}: ${e instanceof Error ? e.message : e}`); }
+  }
+  return datas;
+}
+
+async function sincronizar(origem: string) {
+  const hoje = hojeSP();
+  const de = INICIO, ate = somarDias(hoje, 400);
+  acesso = await token();
+  const contas = await contasFinanceiras();
+  const [pagar, receber] = [await puxar("contas-a-pagar", de, ate, contas), await puxar("contas-a-receber", de, ate, contas)];
+
+  // Datas de pagamento: só os dias que ainda não foram olhados (com 3 dias de folga para baixas lançadas atrasadas).
+  const { data: cx } = await sb.from("contaazul_conexao").select("pago_ate").eq("id", 1).maybeSingle();
+  // Na 1ª vez olha só os últimos 30 dias: o histórico já veio com data de pagamento pela planilha.
+  const desdePago = cx?.pago_ate ? somarDias(cx.pago_ate, -3) : somarDias(hoje, -30);
+  const [pagosP, pagosR] = [await datasDePagamento("contas-a-pagar", desdePago, hoje), await datasDePagamento("contas-a-receber", desdePago, hoje)];
+
+  // O que já estava gravado: mantém data de pagamento antiga, nota fiscal, forma etc. (vindos da planilha).
+  const antigasP: Record<string, unknown>[] = [];
+  for (let i = 0; i < 50000; i += 1000) {
+    const { data } = await sb.from("contas_pagar").select("ca_id, chave, pago_em, nota_fiscal, forma, previsto, observacao").gte("vencimento", de).range(i, i + 999);
+    antigasP.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  const antigaPorCa = new Map(antigasP.filter((a) => a.ca_id).map((a) => [a.ca_id as string, a]));
+  const antigaPorChave = new Map(antigasP.filter((a) => a.chave).map((a) => [a.chave as string, a]));
+  const antigasR: Record<string, unknown>[] = [];
+  for (let i = 0; i < 50000; i += 1000) {
+    const { data } = await sb.from("contas_receber").select("ca_id, pago_em").gte("vencimento", de).range(i, i + 999);
+    antigasR.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  const pagoAntigoR = new Map(antigasR.map((a) => [a.ca_id as string, a.pago_em as string | null]));
+
+  // Trava de segurança: se a API devolver vazio de repente, não apaga o que já tinha.
+  if (!pagar.length && antigasP.length > 20) throw new Error("O Conta Azul não devolveu nenhuma conta a pagar; nada foi apagado. Tente de novo mais tarde.");
+
+  const { data: chaves } = await sb.rpc("chaves_contas_pagar", {
+    p_contas: pagar.map(({ item }) => ({ fornecedor: item.fornecedor?.nome ?? "", descricao: item.descricao ?? "", vencimento: item.data_vencimento, valor: r2(item.total) })),
+  });
+  const chaveDe = (chaves ?? []) as string[];
+
+  const linhasP = pagar.map(({ item, conta }, k) => {
+    const chave = chaveDe[k] ?? null;
+    const velha = antigaPorCa.get(item.id) ?? (chave ? antigaPorChave.get(chave) : undefined);
+    const pago = r2(item.pago);
+    return {
+      ca_id: item.id, origem: "conta_azul", chave,
+      fornecedor: item.fornecedor?.nome ?? "", descricao: item.descricao ?? "",
+      categoria: (item.categorias ?? []).map((c) => c?.nome).filter(Boolean).join(", ") || null,
+      conta, forma: (velha?.forma as string) ?? null, competencia: item.data_competencia ?? null, vencimento: item.data_vencimento,
+      previsto: (velha?.previsto as string) ?? null, situacao: situacao(item),
+      valor: r2(item.total), valor_pago: pago, em_aberto: r2(item.nao_pago),
+      pago_em: pago > 0 ? (pagosP.get(item.id) ?? (velha?.pago_em as string) ?? null) : null,
+      nota_fiscal: (velha?.nota_fiscal as string) ?? null, observacao: (velha?.observacao as string) ?? null,
+    };
+  });
+  const linhasR = receber.map(({ item, conta }) => {
+    const pago = r2(item.pago);
+    return {
+      ca_id: item.id, cliente: item.cliente?.nome ?? "", descricao: item.descricao ?? "",
+      categoria: (item.categorias ?? []).map((c) => c?.nome).filter(Boolean).join(", ") || null,
+      conta, competencia: item.data_competencia ?? null, vencimento: item.data_vencimento, situacao: situacao(item),
+      valor: r2(item.total), valor_pago: pago, em_aberto: r2(item.nao_pago),
+      pago_em: pago > 0 ? (pagosR.get(item.id) ?? pagoAntigoR.get(item.id) ?? null) : null,
+    };
+  });
+
+  // Troca tudo do período de uma vez (o que foi excluído no Conta Azul sai daqui também).
+  const { error } = await sb.rpc("contaazul_gravar", { p_de: de, p_ate: ate, p_pagar: linhasP, p_receber: linhasR, p_pago_ate: hoje });
+  if (error) throw new Error(`Gravar: ${error.message}`);
+
+  const aberto = (l: { em_aberto: number }[]) => r2(l.reduce((t, x) => t + x.em_aberto, 0));
+  return {
+    pagar: linhasP.length, receber: linhasR.length, contas_financeiras: contas.length,
+    pagar_em_aberto: aberto(linhasP), receber_em_aberto: aberto(linhasR),
+    avisos: erros.slice(0, 5),
+    sem_data_pagamento: linhasP.filter((l) => l.valor_pago > 0 && !l.pago_em).length + linhasR.filter((l) => l.valor_pago > 0 && !l.pago_em).length,
+  };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const corpo = await req.json().catch(() => ({})) as { acao?: string; origem?: string };
+  if (corpo.acao === "conectar") {
+    try { return await conectar(req); } catch (e) { return json({ erro: e instanceof Error ? e.message : String(e) }, 500); }
+  }
+  const origem = ["cron", "botao", "conexao"].includes(corpo.origem ?? "") ? corpo.origem! : "manual";
+
+  // Sem conexão ainda: não registra erro de hora em hora.
+  const { data: cx } = await sb.from("contaazul_conexao").select("refresh_token").eq("id", 1).maybeSingle();
+  if (!cx?.refresh_token) return json({ ok: false, erro: "Conta Azul ainda não conectado." });
+
+  // Evita duas rodando juntas.
+  const { data: ultima } = await sb.from("contaazul_sincronizacoes").select("inicio, fim").order("inicio", { ascending: false }).limit(1).maybeSingle();
+  if (ultima && !ultima.fim && Date.now() - new Date(ultima.inicio).getTime() < 5 * 60e3) return json({ ok: false, erro: "Já tem uma atualização rodando." });
+
+  const { data: reg } = await sb.from("contaazul_sincronizacoes").insert({ origem }).select("id").single();
+  try {
+    const resumo = await sincronizar(origem);
+    await sb.from("contaazul_sincronizacoes").update({ fim: new Date().toISOString(), ok: true, resumo }).eq("id", reg!.id);
+    return json({ ok: true, resumo });
+  } catch (e) {
+    const erro = e instanceof Error ? e.message : String(e);
+    await sb.from("contaazul_sincronizacoes").update({ fim: new Date().toISOString(), ok: false, erro }).eq("id", reg!.id);
+    return json({ ok: false, erro }, 200);
+  }
+});
