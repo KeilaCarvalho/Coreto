@@ -265,6 +265,24 @@ async function sincronizar(origem: string) {
   };
 }
 
+/** Completa datas de pagamento que ficaram faltando num período (uso pontual, em pedaços de poucos dias). */
+async function preencherDatas(de: string, ate: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(de) || !/^\d{4}-\d{2}-\d{2}$/.test(ate) || ate < de || ate > somarDias(de, 31)) return { ok: false, erro: "Período inválido (até 31 dias)." };
+  acesso = await token();
+  const fim = somarDias(hojeSP(), 400);
+  let n = 0;
+  for (const [tipo, tabela] of [["contas-a-pagar", "contas_pagar"], ["contas-a-receber", "contas_receber"]] as const) {
+    const datas = await datasDePagamento(tipo, de, ate, INICIO, fim);
+    const porDia = new Map<string, string[]>();
+    for (const [id, d] of datas) porDia.set(d, [...(porDia.get(d) ?? []), id]);
+    for (const [d, ids] of porDia) {
+      const { count } = await sb.from(tabela).update({ pago_em: d }, { count: "exact" }).in("ca_id", ids).is("pago_em", null).gt("valor_pago", 0);
+      n += count ?? 0;
+    }
+  }
+  return { ok: true, preenchidas: n, avisos: erros.slice(0, 5) };
+}
+
 async function rodar(origem: string) {
   // Sem conexão ainda: não registra erro de hora em hora.
   const { data: cx } = await sb.from("contaazul_conexao").select("refresh_token").eq("id", 1).maybeSingle();
@@ -290,6 +308,7 @@ Deno.serve(async (req) => {
   try {
     if (corpo.acao === "conectar") return await conectar(req);
     if (corpo.acao === "codigo") return await concluir(req, corpo.endereco ?? "");
+    if (corpo.acao === "datas") return json(await preencherDatas(String((corpo as { de?: string }).de ?? ""), String((corpo as { ate?: string }).ate ?? "")));
   } catch (e) { return json({ erro: e instanceof Error ? e.message : String(e) }, 500); }
   const origem = ["cron", "botao", "conexao"].includes(corpo.origem ?? "") ? corpo.origem! : "manual";
   return json(await rodar(origem));
