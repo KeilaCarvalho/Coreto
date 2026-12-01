@@ -12,19 +12,24 @@ export default async function Saldos({ searchParams }: { searchParams: Promise<{
   const sessao = await exigir("estoque");
   const { local } = await searchParams;
   const supabase = await supabaseServidor();
-  const [{ data: locais }, { data: saldos }] = await Promise.all([
-    supabase.from("locais_estoque").select("id, nome, tipo").is("arquivado_em", null).order("tipo").order("nome"),
-    supabase.from("saldos_estoque").select("variante_id, local_id, saldo"),
-  ]);
+  const { data: locais } = await supabase.from("locais_estoque").select("id, nome, tipo").is("arquivado_em", null).order("tipo").order("nome");
+  // O banco devolve no máximo 1.000 linhas por vez: lê em páginas.
+  const saldos: { variante_id: string; local_id: string; saldo: number }[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data } = await supabase.from("saldos_estoque").select("variante_id, local_id, saldo").order("variante_id").order("local_id").range(de, de + 999);
+    saldos.push(...((data ?? []) as typeof saldos));
+    if (!data || data.length < 1000) break;
+  }
   const listaLocais = (locais ?? []) as { id: string; nome: string; tipo: string }[];
-  const colunas = local ? listaLocais.filter((l) => l.id === local) : listaLocais.filter((l) => (saldos ?? []).some((s) => s.local_id === l.id));
-  const ids = [...new Set((saldos ?? []).filter((s) => !local || s.local_id === local).map((s) => s.variante_id as string))];
-  const { data: variantes } = ids.length
-    ? await supabase.from("variantes").select("id, sku, tamanho, produtos(id, referencia, nome), cores(nome, hex)").in("id", ids).order("sku")
-    : { data: [] };
-  const linhas = (variantes ?? []) as unknown as Variante[];
-  const valor = (v: string, l: string) => (saldos ?? []).find((s) => s.variante_id === v && s.local_id === l)?.saldo ?? 0;
-  const totalLocal = (l: string) => (saldos ?? []).filter((s) => s.local_id === l).reduce((t, s) => t + s.saldo, 0);
+  const colunas = local ? listaLocais.filter((l) => l.id === local) : listaLocais.filter((l) => saldos.some((s) => s.local_id === l.id));
+  const ids = [...new Set(saldos.filter((s) => !local || s.local_id === local).map((s) => s.variante_id as string))];
+  const pedacos = Array.from({ length: Math.ceil(ids.length / 150) }, (_, i) => ids.slice(i * 150, i * 150 + 150));
+  const lidas = await Promise.all(pedacos.map((p) => supabase.from("variantes").select("id, sku, tamanho, produtos(id, referencia, nome), cores(nome, hex)").in("id", p)));
+  const linhas = (lidas.flatMap((r) => r.data ?? []) as unknown as Variante[])
+    .sort((a, b) => (a.produtos?.nome ?? "").localeCompare(b.produtos?.nome ?? "", "pt-BR") || (a.cores?.nome ?? "").localeCompare(b.cores?.nome ?? "", "pt-BR") || a.sku.localeCompare(b.sku));
+  const mapa = new Map(saldos.map((s) => [`${s.variante_id}|${s.local_id}`, s.saldo]));
+  const valor = (v: string, l: string) => mapa.get(`${v}|${l}`) ?? 0;
+  const totalLocal = (l: string) => saldos.filter((s) => s.local_id === l).reduce((t, s) => t + s.saldo, 0);
 
   return (
     <>
