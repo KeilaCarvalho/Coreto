@@ -9,6 +9,7 @@ import { Icone, type NomeIcone } from "@/components/icone";
 import { hojeExtenso, horaSP, numero, reais } from "@/lib/formatos";
 import { FILTRO_BANCOS, diasPara } from "@/lib/contas-pagar";
 import { corBanco } from "@/lib/bancos";
+import { InicioComercial } from "@/components/inicio/comercial";
 
 export const metadata = { title: "Início" };
 
@@ -47,8 +48,18 @@ function Indicador({ titulo, icone, valor, linha, selo, nota, href, cor }: {
   return href ? <Link className="ind" href={href}>{corpo}</Link> : <div className="ind">{corpo}</div>;
 }
 
-export default async function Inicio({ searchParams }: { searchParams: Promise<{ aviso?: string }> }) {
+export default async function Inicio({ searchParams }: { searchParams: Promise<{ aviso?: string; mes?: string }> }) {
   const sessao = (await lerSessao())!;
+  // Gerente comercial (vê as vendas de todas, mas não o financeiro): tela inicial própria.
+  if (sessao.pode("comercial", "aprovar") && !sessao.pode("financeiro")) {
+    const { mes, aviso: av } = await searchParams;
+    return (
+      <>
+        {av === "sem-permissao" && <p className="aviso alerta" role="alert"><Icone nome="alerta" />Seu perfil não tem acesso àquela área. Fale com a administração se precisar.</p>}
+        <InicioComercial nome={sessao.pessoa!.nome.split(" ")[0]} mesPedido={mes} veProducao={sessao.pode("producao")} />
+      </>
+    );
+  }
   if (!sessao.pode("produto") && !sessao.pode("estoque") && !sessao.pode("financeiro") && sessao.pode("marketing")) redirect("/marketing");
   const { aviso } = await searchParams;
   const sb = await supabaseServidor();
