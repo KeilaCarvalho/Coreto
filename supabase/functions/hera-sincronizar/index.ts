@@ -57,6 +57,39 @@ const clientesCorrigidos = (lista: ClienteHera[] | null) => (lista ?? []).map((c
 }));
 const limpar = (l: Par[] | null) => (l ?? []).map((p) => ({ x: String(p.x).replace(/\s+/g, " ").trim(), y: Number(p.y) || 0 }));
 
+// Cadastro de clientes com data de nascimento (o painel lista por mês de aniversário; mês 0 = janeiro).
+type ClienteCad = { CODE: number; NOME_CLIENTE: string; TELEFONE_1?: string; TELEFONE_2?: string; CPF_CNPJ?: string; EMAIL?: string; NOME_CIDADE?: string; NOME_UF?: string; DATA_NASCIMENTO?: string; ATIVO?: string };
+const soDigitos = (t?: string | null) => (t ?? "").replace(/\D/g, "");
+async function puxarClientes(lojas: number[]) {
+  const todos: Record<string, unknown>[] = [];
+  for (let mes = 0; mes < 12; mes++) {
+    const lista = await api<ClienteCad[]>(`/api/clientes/dados/aniversario?lojas=${lojas.join(",")}&mes=${mes}`);
+    for (const c of lista ?? []) {
+      if (!c?.CODE || c.CODE === 1 || c.ATIVO === "F") continue;
+      const nome = String(c.NOME_CLIENTE ?? "").replace(/\s+/g, " ").trim();
+      if (!nome) continue;
+      const cpf = soDigitos(c.CPF_CNPJ);
+      const tel = (t?: string) => { const d = soDigitos(t); return d.length >= 8 ? d : null; };
+      todos.push({
+        codigo: String(c.CODE), nome,
+        cpf: cpf.length >= 11 && !/^(\d)\1+$/.test(cpf) ? cpf : null,
+        nascimento: c.DATA_NASCIMENTO ? c.DATA_NASCIMENTO.slice(0, 10) : null,
+        telefone: tel(c.TELEFONE_1), telefone_2: tel(c.TELEFONE_2),
+        email: c.EMAIL && c.EMAIL.includes("@") ? c.EMAIL.trim() : null,
+        cidade: c.NOME_CIDADE && c.NOME_CIDADE !== "0" ? c.NOME_CIDADE.trim() : null,
+        uf: c.NOME_UF && /^[A-Z]{2}$/i.test(c.NOME_UF.trim()) ? c.NOME_UF.trim() : null,
+      });
+    }
+  }
+  let novos = 0, alterados = 0;
+  for (let i = 0; i < todos.length; i += 1000) {
+    const { data, error } = await sb.rpc("hera_clientes_gravar", { p_clientes: todos.slice(i, i + 1000) });
+    if (error) throw new Error(`Clientes: ${error.message}`);
+    novos += (data as { novos: number }).novos; alterados += (data as { alterados: number }).alterados;
+  }
+  return { lidos: todos.length, novos, alterados };
+}
+
 async function puxarDia(loja: number, iso: string) {
   const { dia, mes, ano } = partes(iso);
   const q = `lojas=${loja}&dia=${dia}&mes=${mes}&ano=${ano}`;
@@ -175,7 +208,7 @@ async function atualizarFluxoDias(dias: string[]) {
 }
 
 Deno.serve(async (req) => {
-  const corpo = await req.json().catch(() => ({})) as { origem?: string; desde?: string; ate?: string };
+  const corpo = await req.json().catch(() => ({})) as { origem?: string; desde?: string; ate?: string; clientes?: boolean };
   const origem = corpo.origem ?? "cron";
   const iso = /^\d{4}-\d{2}-\d{2}$/;
   const hoje = hojeSP();
@@ -216,7 +249,17 @@ Deno.serve(async (req) => {
     await atualizarFluxo(meses.filter((m) => m === mesAtual || m === mesAnterior), hoje);
     await atualizarFluxoDias(dias.filter((d) => d >= somarDias(hoje, -3)));
 
-    const resumo = { lojas, dias: dias.length, meses: meses.length, hoje: linhasDia.filter((l) => l.data === hoje).map((l) => ({ loja: l.loja, faturamento: l.faturamento })) };
+    // Clientes: uma vez por dia (ou quando pedido).
+    let clientes: unknown = null;
+    const { data: ses } = await sb.from("hera_sessao").select("clientes_em").eq("id", 1).maybeSingle();
+    if (corpo.clientes || !ses?.clientes_em || ses.clientes_em < hoje) {
+      try {
+        clientes = await puxarClientes(lojas);
+        await sb.from("hera_sessao").update({ clientes_em: hoje }).eq("id", 1);
+      } catch (e) { clientes = { erro: e instanceof Error ? e.message : String(e) }; }
+    }
+
+    const resumo = { lojas, dias: dias.length, meses: meses.length, clientes, hoje: linhasDia.filter((l) => l.data === hoje).map((l) => ({ loja: l.loja, faturamento: l.faturamento })) };
     await fechar(true, null, resumo);
     return Response.json({ ok: true, ...resumo });
   } catch (e) {
