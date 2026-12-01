@@ -19,7 +19,19 @@ begin
     -- tamanhos do produto, na ordem de grade
     select array_agg(t order by coalesce(array_position(ordem_tam, upper(t)), 999), t) into tams
     from (select distinct x->>'tamanho' t from jsonb_array_elements(p->'variantes') x) s;
-    if tams is null then continue; end if;
+    if tams is null then
+      -- produto que já estava no sistema e acabou no Hera: zera o saldo da Loja de tudo dele
+      for var, atual in
+        select s.variante_id, s.saldo from public.saldos_estoque s join public.variantes v2 on v2.id = s.variante_id
+        join public.produtos p2 on p2.id = v2.produto_id
+        where p2.hera_codigo = (p->>'codigo')::int and s.local_id = loja and s.saldo > 0
+      loop
+        insert into public.movimentacoes_estoque (tipo, variante_id, quantidade, local_origem_id, documento_tipo, observacao)
+        values ('ajuste_saida', var, atual, loja, 'hera', 'Estoque da loja no HeraERP');
+        n_aj := n_aj + 1;
+      end loop;
+      continue;
+    end if;
 
     gr := null;
     select g.id into gr from public.grades g
@@ -93,6 +105,19 @@ begin
         values ('ajuste_saida', var, atual - alvo, loja, 'hera', 'Estoque da loja no HeraERP');
         n_aj := n_aj + 1;
       end if;
+    end loop;
+
+    -- cor/tamanho que sumiu do Hera (sem peça): zera o saldo da Loja
+    for var, atual in
+      select v2.id, s.saldo from public.variantes v2 join public.saldos_estoque s on s.variante_id = v2.id and s.local_id = loja
+      where v2.produto_id = prod and s.saldo > 0
+        and not exists (select 1 from jsonb_array_elements(p->'variantes') x join public.cores c on c.id = v2.cor_id
+                        where x->>'tamanho' = v2.tamanho and (c.hera_codigo = (x->>'cor_codigo')::int
+                          or lower(c.nome) = lower(x->>'cor_nome') or public.normalizar_nome(c.nome) = public.normalizar_nome(x->>'cor_nome')))
+    loop
+      insert into public.movimentacoes_estoque (tipo, variante_id, quantidade, local_origem_id, documento_tipo, observacao)
+      values ('ajuste_saida', var, atual, loja, 'hera', 'Estoque da loja no HeraERP');
+      n_aj := n_aj + 1;
     end loop;
   end loop;
   return jsonb_build_object('produtos', n_prod, 'novos', n_novos, 'variantes_novas', n_var, 'ajustes', n_aj);

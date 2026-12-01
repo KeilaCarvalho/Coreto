@@ -64,9 +64,9 @@ async function rodarPagina(pagina: number) {
     const total = variantes.reduce((t, v) => t + v.qtd, 0);
     // Entra quem tem estoque; quem já foi importado continua (para zerar o saldo quando acabar).
     if (!variantes.length || (total <= 0 && !existentes.has(p.CODE_PROD))) return null;
-    // Do produto que entra, só leva as cores que têm ou já tiveram peça (evita criar dezenas de variações vazias).
+    // Só as cores que têm peça (evita criar dezenas de variações vazias); o que sumiu é zerado no banco.
     const coresComPeca = new Set(variantes.filter((v) => v.qtd > 0).map((v) => v.cor_codigo));
-    const vs = existentes.has(p.CODE_PROD) ? variantes : variantes.filter((v) => coresComPeca.has(v.cor_codigo));
+    const vs = variantes.filter((v) => coresComPeca.has(v.cor_codigo));
     return {
       codigo: p.CODE_PROD, referencia: String(p.REF_PROD ?? "").trim() || String(p.CODE_PROD), nome: bonito(p.DESC_PROD ?? ""),
       colecao: consertar(p.COL_PROD ?? "").trim(), subgrupo: consertar(p.SGRP_PROD ?? "").trim(), preco: Number(p.VLR_VENDA) || null, variantes: vs,
