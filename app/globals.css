@@ -2599,3 +2599,10 @@ body {
 
 /* ── Conta Azul ── */
 .hera-ponto.desligado { background: var(--tenue, #9ca3af); box-shadow: 0 0 0 4px rgba(156, 163, 175, 0.18); }
+.ca-conectar { align-items: flex-start; flex-wrap: wrap; }
+.ca-conectar > .hera-ponto { margin-top: 6px; }
+.ca-passos { flex: 1; min-width: 0; display: grid; gap: 10px; }
+.ca-colar { display: flex; gap: 8px; flex-wrap: wrap; }
+.ca-colar input { flex: 1; min-width: 200px; font: 500 14px var(--fonte); padding: 9px 12px; border: 1px solid var(--linha); border-radius: 10px; background: #fff; }
+.ca-colar input:focus { outline: 2px solid var(--marca); outline-offset: 0; }
+@media (max-width: 600px) { .ca-conectar > .botao { width: 100%; justify-content: center; } }

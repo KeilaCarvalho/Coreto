@@ -6,8 +6,10 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const API = "https://api-v2.contaazul.com";
 const TOKEN = "https://api-v2.contaazul.com/oauth/token";
-const AUTORIZAR = "https://api-v2.contaazul.com/oauth/authorize";
-const RETORNO = `${Deno.env.get("SUPABASE_URL")}/functions/v1/contaazul-retorno`;
+const AUTORIZAR = "https://login.contaazul.com/#/oauth/authorize";
+// O app no portal ficou com o retorno padrão (https://contaazul.com): depois de autorizar, a Keila copia o
+// endereço da página que abriu e cola no sistema (acao "codigo"). Dá para trocar pelo segredo CONTAAZUL_RETORNO.
+const RETORNO = (Deno.env.get("CONTAAZUL_RETORNO") ?? "").trim() || "https://contaazul.com";
 const INICIO = "2026-08-01"; // primeiro vencimento que o robô traz (igual ao que já foi importado da planilha)
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -29,19 +31,62 @@ function credenciais() {
   return { id, segredo };
 }
 
-// ── Conectar: só quem lança no financeiro. Gera o "state" e devolve o link do Conta Azul. ──
-async function conectar(req: Request) {
+// ── Conectar: só quem lança no financeiro. ──
+async function quemPode(req: Request) {
   const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   const { data: u } = await sb.auth.getUser(jwt);
-  if (!u?.user) return json({ erro: "Entre no sistema para conectar o Conta Azul." }, 401);
+  if (!u?.user) return { erro: json({ erro: "Entre no sistema para conectar o Conta Azul." }, 401) };
   const comoUsuario = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: `Bearer ${jwt}` } }, auth: { persistSession: false } });
   const { data: pode } = await comoUsuario.rpc("tem_permissao", { p_modulo: "financeiro", p_acao: "criar" });
-  if (!pode) return json({ erro: "Seu perfil não pode conectar o Conta Azul." }, 403);
+  if (!pode) return { erro: json({ erro: "Seu perfil não pode conectar o Conta Azul." }, 403) };
+  return { usuario: u.user.id };
+}
+
+/** Passo 1: gera o "state" e devolve o link de autorização do Conta Azul. */
+async function conectar(req: Request) {
+  const q0 = await quemPode(req);
+  if (q0.erro) return q0.erro;
   const { id } = credenciais();
   const estado = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
-  await sb.from("contaazul_conexao").upsert({ id: 1, estado, estado_por: u.user.id, estado_em: new Date().toISOString() });
+  await sb.from("contaazul_conexao").upsert({ id: 1, estado, estado_por: q0.usuario, estado_em: new Date().toISOString() });
   const q = new URLSearchParams({ response_type: "code", client_id: id, redirect_uri: RETORNO, state: estado, scope: "openid profile aws.cognito.signin.user.admin" });
   return json({ url: `${AUTORIZAR}?${q.toString().replace(/%20/g, "+")}` });
+}
+
+/** Passo 2: recebe o endereço colado (com ?code=...&state=...), troca pelo acesso e guarda. */
+async function concluir(req: Request, endereco: string) {
+  const q0 = await quemPode(req);
+  if (q0.erro) return q0.erro;
+  const texto = String(endereco ?? "").trim();
+  const achar = (n: string) => new RegExp(`[?&#]${n}=([^&#\\s]+)`).exec(texto)?.[1];
+  const codigo = achar("code") ? decodeURIComponent(achar("code")!) : (/^[\w-]{10,}$/.test(texto) ? texto : null);
+  const estado = achar("state") ? decodeURIComponent(achar("state")!) : null;
+  if (!codigo) return json({ erro: "Não achei o código no endereço colado. Copie o endereço inteiro da página que abriu depois de autorizar." });
+  const { data: c } = await sb.from("contaazul_conexao").select("estado, estado_em").eq("id", 1).maybeSingle();
+  if (!c?.estado || !c.estado_em || Date.now() - new Date(c.estado_em).getTime() > 30 * 60e3) return json({ erro: "Essa autorização expirou. Clique em “Conectar Conta Azul” de novo." });
+  if (estado && estado !== c.estado) return json({ erro: "Esse endereço é de outra tentativa. Clique em “Conectar Conta Azul” de novo e use o endereço novo." });
+  const { id, segredo } = credenciais();
+  const r = await fetch(TOKEN, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: `Basic ${btoa(`${id}:${segredo}`)}` },
+    body: new URLSearchParams({ grant_type: "authorization_code", code: codigo, redirect_uri: RETORNO, client_id: id }),
+  });
+  const t = await r.json().catch(() => ({}));
+  if (!r.ok || !t.access_token || !t.refresh_token) {
+    return json({ erro: r.status === 400 || r.status === 401
+      ? "O Conta Azul não aceitou o código (ele vale só alguns minutos e uma vez). Clique em “Conectar Conta Azul” de novo e cole o endereço logo em seguida. Se repetir, confira o Client Secret no Supabase."
+      : `O Conta Azul recusou a conexão (status ${r.status}).` });
+  }
+  await sb.from("contaazul_conexao").update({
+    access_token: t.access_token, refresh_token: t.refresh_token,
+    expira_em: new Date(Date.now() + (Number(t.expires_in) || 3600) * 1000).toISOString(),
+    conectado_em: new Date().toISOString(), conectado_por: q0.usuario, estado: null, estado_em: null,
+  }).eq("id", 1);
+  // Primeira carga em segundo plano.
+  const carga = rodar("conexao");
+  // @ts-ignore EdgeRuntime existe no Supabase
+  if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(carga);
+  return json({ ok: true });
 }
 
 // ── Token: renova quando falta menos de 5 min (o refresh_token gira a cada renovação). ──
@@ -210,30 +255,32 @@ async function sincronizar(origem: string) {
   };
 }
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  const corpo = await req.json().catch(() => ({})) as { acao?: string; origem?: string };
-  if (corpo.acao === "conectar") {
-    try { return await conectar(req); } catch (e) { return json({ erro: e instanceof Error ? e.message : String(e) }, 500); }
-  }
-  const origem = ["cron", "botao", "conexao"].includes(corpo.origem ?? "") ? corpo.origem! : "manual";
-
+async function rodar(origem: string) {
   // Sem conexão ainda: não registra erro de hora em hora.
   const { data: cx } = await sb.from("contaazul_conexao").select("refresh_token").eq("id", 1).maybeSingle();
-  if (!cx?.refresh_token) return json({ ok: false, erro: "Conta Azul ainda não conectado." });
-
+  if (!cx?.refresh_token) return { ok: false, erro: "Conta Azul ainda não conectado." };
   // Evita duas rodando juntas.
   const { data: ultima } = await sb.from("contaazul_sincronizacoes").select("inicio, fim").order("inicio", { ascending: false }).limit(1).maybeSingle();
-  if (ultima && !ultima.fim && Date.now() - new Date(ultima.inicio).getTime() < 5 * 60e3) return json({ ok: false, erro: "Já tem uma atualização rodando." });
-
+  if (ultima && !ultima.fim && Date.now() - new Date(ultima.inicio).getTime() < 5 * 60e3) return { ok: false, erro: "Já tem uma atualização rodando." };
   const { data: reg } = await sb.from("contaazul_sincronizacoes").insert({ origem }).select("id").single();
   try {
     const resumo = await sincronizar(origem);
     await sb.from("contaazul_sincronizacoes").update({ fim: new Date().toISOString(), ok: true, resumo }).eq("id", reg!.id);
-    return json({ ok: true, resumo });
+    return { ok: true, resumo };
   } catch (e) {
     const erro = e instanceof Error ? e.message : String(e);
     await sb.from("contaazul_sincronizacoes").update({ fim: new Date().toISOString(), ok: false, erro }).eq("id", reg!.id);
-    return json({ ok: false, erro }, 200);
+    return { ok: false, erro };
   }
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const corpo = await req.json().catch(() => ({})) as { acao?: string; origem?: string; endereco?: string };
+  try {
+    if (corpo.acao === "conectar") return await conectar(req);
+    if (corpo.acao === "codigo") return await concluir(req, corpo.endereco ?? "");
+  } catch (e) { return json({ erro: e instanceof Error ? e.message : String(e) }, 500); }
+  const origem = ["cron", "botao", "conexao"].includes(corpo.origem ?? "") ? corpo.origem! : "manual";
+  return json(await rodar(origem));
 });

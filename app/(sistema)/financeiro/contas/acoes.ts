@@ -62,3 +62,20 @@ export async function atualizarContaAzul(): Promise<{ ok: boolean; mensagem: str
   revalidatePath("/");
   return r?.ok ? { ok: true, mensagem: `Atualizado: ${r.resumo?.pagar ?? 0} contas a pagar e ${r.resumo?.receber ?? 0} a receber.` } : { ok: false, mensagem: r?.erro ?? "O Conta Azul não respondeu." };
 }
+
+/** Passo 2 da conexão: o endereço da página que abriu depois de autorizar (tem o código). */
+export async function concluirContaAzul(endereco: string): Promise<{ ok?: boolean; erro?: string }> {
+  if (!endereco.trim() || endereco.length > 4000) return { erro: "Cole o endereço da página que abriu depois de autorizar." };
+  const supabase = await supabaseServidor();
+  const { data, error } = await supabase.functions.invoke("contaazul-sincronizar", { body: { acao: "codigo", endereco: endereco.trim() } });
+  if (error) {
+    let msg = "Não consegui concluir a conexão agora.";
+    try { const corpo = await (error as { context?: Response }).context?.json(); if (corpo?.erro) msg = corpo.erro; } catch { /* sem corpo */ }
+    return { erro: msg };
+  }
+  const r = data as { ok?: boolean; erro?: string };
+  if (!r?.ok) return { erro: r?.erro ?? "Não consegui concluir a conexão agora." };
+  revalidatePath("/financeiro/contas");
+  revalidatePath("/financeiro/receber");
+  return { ok: true };
+}
