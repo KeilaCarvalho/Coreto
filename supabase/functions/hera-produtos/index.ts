@@ -1,5 +1,6 @@
 // Puxa do HeraDash os produtos da loja com estoque por cor e tamanho e grava no sistema
-// (produtos, variantes e saldo da Loja). Roda uma vez por dia, em páginas de 100 produtos que se encadeiam.
+// (produtos, variantes e saldo da Loja). O robô de hora em hora chama uma página de 100 produtos por vez,
+// então o catálogo inteiro é revisto ao longo do dia.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const BASE = "https://dashboard.herasoft.com.br";
@@ -82,21 +83,11 @@ async function rodarPagina(pagina: number) {
 }
 
 Deno.serve(async (req) => {
-  const corpo = await req.json().catch(() => ({})) as { pagina?: number; encadear?: boolean };
+  const corpo = await req.json().catch(() => ({})) as { pagina?: number };
   const pagina = Math.max(1, Math.floor(Number(corpo.pagina) || 1));
-  const encadear = corpo.encadear !== false;
   try {
     const r = await rodarPagina(pagina);
-    if (!r.ultima && encadear) {
-      const prox = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/hera-produtos`, {
-        method: "POST", headers: { "Content-Type": "application/json", Authorization: req.headers.get("Authorization") ?? "" },
-        body: JSON.stringify({ pagina: pagina + 1 }),
-        signal: AbortSignal.timeout(4000), // só dispara a próxima página; ela segue sozinha
-      }).catch(() => null);
-      // @ts-ignore EdgeRuntime existe no Supabase
-      if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(prox);
-    }
-    if (r.ultima) await sb.from("hera_sessao").update({ produtos_em: hojeSP() }).eq("id", 1);
+    await sb.from("hera_sessao").update(r.ultima ? { produtos_pagina: 1, produtos_em: hojeSP() } : { produtos_pagina: pagina + 1 }).eq("id", 1);
     return Response.json({ ok: true, ...r });
   } catch (e) {
     const erro = e instanceof Error ? e.message : String(e);

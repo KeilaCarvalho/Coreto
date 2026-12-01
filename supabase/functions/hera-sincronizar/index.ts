@@ -259,6 +259,17 @@ Deno.serve(async (req) => {
       } catch (e) { clientes = { erro: e instanceof Error ? e.message : String(e) }; }
     }
 
+    // Produtos e estoque: uma página de 100 produtos por rodada (o robô de produtos roda à parte).
+    if (!corpo.desde) {
+      const { data: pg } = await sb.from("hera_sessao").select("produtos_pagina").eq("id", 1).maybeSingle();
+      const chamada = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/hera-produtos`, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: req.headers.get("Authorization") ?? "" },
+        body: JSON.stringify({ pagina: pg?.produtos_pagina ?? 1 }),
+      }).catch(() => null);
+      // @ts-ignore EdgeRuntime existe no Supabase
+      if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(chamada);
+    }
+
     const resumo = { lojas, dias: dias.length, meses: meses.length, clientes, hoje: linhasDia.filter((l) => l.data === hoje).map((l) => ({ loja: l.loja, faturamento: l.faturamento })) };
     await fechar(true, null, resumo);
     return Response.json({ ok: true, ...resumo });

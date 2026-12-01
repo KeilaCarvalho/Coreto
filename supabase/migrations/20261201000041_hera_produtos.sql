@@ -95,3 +95,6 @@ begin
   return jsonb_build_object('produtos', n_prod, 'novos', n_novos, 'variantes_novas', n_var, 'ajustes', n_aj);
 end $$;
 revoke all on function public.hera_produtos_gravar(jsonb) from public, anon, authenticated;
+
+-- Qual página de produtos o robô de hora em hora puxa na próxima rodada (13 páginas de 100 = o catálogo todo por dia).
+alter table public.hera_sessao add column if not exists produtos_pagina int not null default 1;
