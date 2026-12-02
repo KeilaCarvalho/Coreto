@@ -32,12 +32,14 @@ export const MENU: GrupoMenu[] = [
     { rotulo: "Importar relatórios", href: "/comercial/relatorios", modulo: "relatorios", icone: "arquivo" },
     { rotulo: "Peças para fotos", href: "/marketing", modulo: "marketing", icone: "fotos" },
   ] },
-  { rotulo: "Gestão", itens: [
+  { rotulo: "Financeiro", itens: [
     { rotulo: "Resumo do dia", href: "/financeiro/resumo", modulo: "resumo", icone: "calendario" },
     { rotulo: "Fluxo financeiro", href: "/financeiro/fluxo", modulo: "financeiro", icone: "financeiro" },
     { rotulo: "Contas a pagar", href: "/financeiro/contas", modulo: "financeiro", icone: "banco" },
     { rotulo: "Contas a receber", href: "/financeiro/receber", modulo: "financeiro", icone: "entrada" },
     { rotulo: "Resultados", href: "/financeiro/resultados", modulo: "financeiro", icone: "diagonal" },
+  ] },
+  { rotulo: "Gestão", itens: [
     { rotulo: "Equipe", href: "/pessoas/equipe", modulo: "pessoas", icone: "equipe" },
     { rotulo: "Folha e comissões", href: "/pessoas/folha", modulo: "pessoas", acao: "aprovar", icone: "folha" },
     { rotulo: "Retiradas", href: "/pessoas/retiradas", modulo: "pessoas", acao: "aprovar", icone: "saldos" },
