@@ -4,7 +4,20 @@ export type Regra = {
   pessoa_id: string; ativo: boolean; comissao_percentual: number | null; nome_no_fluxo: string | null;
   recebe_vt: boolean; vt_conta_sabado: boolean; vt_tarifa: number; vt_desconta: boolean;
   salario_base: number | null; vt_desconto_valor: number | null; ajuda_custo: number; bonus_fixo: number; observacao: string | null;
+  // "vendas": % sobre o que a pessoa vendeu · "loja": % sobre o total da loja, com metas (gerente) · "diaria": diárias (corte)
+  tipo_comissao?: TipoComissao | null; metas?: Meta[] | null; fixo_mensal?: number | null; valor_diaria?: number | null;
 };
+export type TipoComissao = "vendas" | "loja" | "diaria";
+export type Meta = { a_partir: number; percentual: number };
+export type Diaria = { id: number; pessoa_id: string; data: string; pecas: number | null; valor: number; observacao: string | null };
+
+/** Percentual da maior meta alcançada (metas em ordem de valor). */
+export function metaAlcancada(metas: Meta[] | null | undefined, vendas: number) {
+  const l = [...(metas ?? [])].sort((a, b) => a.a_partir - b.a_partir);
+  let atual: Meta | null = null, proxima: Meta | null = null;
+  for (const m of l) { if (vendas >= m.a_partir) atual = m; else { proxima = m; break; } }
+  return { atual, proxima, nivel: atual ? l.indexOf(atual) : -1 };
+}
 export type Pessoa = { id: string; nome: string; nome_vendas?: string | null };
 export type Folha = { mes: string; vt_inicio: string; vt_fim: string; feriados: string[]; fechada_em: string | null };
 export type Ajuste = { pessoa_id: string; realizado: number | null; dias_vt: number | null; percentual?: number | null };
@@ -96,27 +109,35 @@ export type LinhaFolha = {
   // vale-transporte e ajuda de custo
   dias: number; diasAjustados: boolean; vt: number; descontoVt: number; ajudaCusto: number; bonusFixo: number;
   itensVt: Item[]; somaVt: number;
+  // gerente (loja) e corte (diárias)
+  tipo: TipoComissao; fixo: number; diarias: Diaria[]; pecas: number;
   total: number;
 };
 
 export function calcularFolha(args: {
   folha: Folha; pessoas: Pessoa[]; regras: Regra[]; equipeFluxo: { nome: string; valor: number }[]; ajustes: Ajuste[]; itens: Item[];
+  vendasLoja?: number; diarias?: Diaria[];
 }): LinhaFolha[] {
   const { folha, pessoas, regras, equipeFluxo, ajustes, itens } = args;
-  const fluxo = casarEquipe(regras.filter((r) => r.comissao_percentual != null), pessoas, equipeFluxo).porPessoa;
+  const tipoDe = (r: Regra): TipoComissao => r.tipo_comissao ?? "vendas";
+  const fluxo = casarEquipe(regras.filter((r) => r.comissao_percentual != null && tipoDe(r) === "vendas"), pessoas, equipeFluxo).porPessoa;
   return regras.filter((r) => r.ativo).map((regra) => {
     const pessoa = pessoas.find((p) => p.id === regra.pessoa_id) ?? { id: regra.pessoa_id, nome: "?" };
     const ajuste = ajustes.find((a) => a.pessoa_id === regra.pessoa_id);
     const meus = itens.filter((i) => i.pessoa_id === regra.pessoa_id);
 
-    const vendedora = regra.comissao_percentual != null;
-    // Percentual do mês (ajuste) ou o da regra.
-    const percentual = ajuste?.percentual != null ? Number(ajuste.percentual) : Number(regra.comissao_percentual ?? 0);
-    const doFluxo = fluxo.get(regra.pessoa_id);
-    const realizado = ajuste?.realizado != null ? Number(ajuste.realizado) : doFluxo ?? 0;
-    const comissao = vendedora ? r2(realizado * percentual) : 0;
+    const tipo = tipoDe(regra);
+    const vendedora = tipo === "vendas" && regra.comissao_percentual != null;
+    // Gerente: % sobre o total da loja, pela meta alcançada. Vendedora: % sobre o que vendeu.
+    const doFluxo = tipo === "loja" ? args.vendasLoja : tipo === "vendas" ? fluxo.get(regra.pessoa_id) : undefined;
+    const diarias = tipo === "diaria" ? (args.diarias ?? []).filter((d) => d.pessoa_id === regra.pessoa_id) : [];
+    const realizado = tipo === "diaria" ? diarias.length : ajuste?.realizado != null ? Number(ajuste.realizado) : doFluxo ?? 0;
+    const pctRegra = tipo === "loja" ? (metaAlcancada(regra.metas, realizado).atual?.percentual ?? Number(regra.comissao_percentual ?? 0)) : Number(regra.comissao_percentual ?? 0);
+    const percentual = tipo === "diaria" ? 0 : ajuste?.percentual != null ? Number(ajuste.percentual) : pctRegra;
+    const comissao = tipo === "diaria" ? r2(diarias.reduce((t, d) => t + Number(d.valor), 0)) : vendedora || tipo === "loja" ? r2(realizado * percentual) : 0;
+    const fixo = Number(regra.fixo_mensal) || 0;
     const itensComissao = meus.filter((i) => i.parte === "comissao");
-    const somaComissao = r2(comissao + itensComissao.reduce((t, i) => t + Number(i.valor), 0));
+    const somaComissao = r2(comissao + fixo + itensComissao.reduce((t, i) => t + Number(i.valor), 0));
 
     const diasCalc = regra.recebe_vt ? diasDeTrabalho(folha.vt_inicio, folha.vt_fim, regra.vt_conta_sabado, folha.feriados ?? []) : 0;
     const dias = ajuste?.dias_vt != null ? ajuste.dias_vt : diasCalc;
@@ -133,6 +154,7 @@ export function calcularFolha(args: {
     return {
       pessoa, regra, vendedora, realizado, realizadoDoFluxo: ajuste?.realizado == null && doFluxo !== undefined, percentual, percentualAjustado: ajuste?.percentual != null, comissao,
       itensComissao, somaComissao, dias, diasAjustados: ajuste?.dias_vt != null, vt, descontoVt, ajudaCusto, bonusFixo, itensVt, somaVt,
+      tipo, fixo, diarias, pecas: diarias.reduce((t, d) => t + (Number(d.pecas) || 0), 0),
       total: r2(somaComissao + somaVt),
     };
   }).sort((a, b) => Number(b.vendedora) - Number(a.vendedora) || b.realizado - a.realizado || a.pessoa.nome.localeCompare(b.pessoa.nome));

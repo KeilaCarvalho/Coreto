@@ -67,11 +67,22 @@ export async function salvarRegra(_: EstadoAcao, dados: FormData): Promise<Estad
   const pct = lerValor(dados.get("comissao_percentual"));
   if (pct != null && (pct < 0 || pct > 100)) return { erro: "O percentual de comissão vai de 0 a 100." };
   const num = (k: string) => lerValor(dados.get(k));
+  const tipo = ["vendas", "loja", "diaria"].includes(texto(dados, "tipo_comissao")) ? texto(dados, "tipo_comissao") : "vendas";
+  // Metas da gerente: até 5 faixas "a partir de R$ X → Y%".
+  const metas = Array.from({ length: 5 }, (_, i) => ({ a_partir: num(`meta_valor_${i}`), pct: num(`meta_pct_${i}`) }))
+    .filter((m) => m.pct != null && (m.a_partir != null || m.pct != null))
+    .map((m) => ({ a_partir: m.a_partir ?? 0, percentual: Math.round((m.pct ?? 0) * 100) / 10000 }))
+    .sort((a, b) => a.a_partir - b.a_partir);
+  if (metas.some((m) => m.percentual < 0 || m.percentual > 0.3 || m.a_partir < 0)) return { erro: "Metas: valor a partir de zero e percentual de 0 a 30." };
   const regra = {
     pessoa_id: pessoa,
     ativo: dados.get("ativo") === "on",
-    comissao_percentual: dados.get("vendedora") === "on" ? (pct ?? 0) / 100 : null,
-    nome_no_fluxo: dados.get("vendedora") === "on" ? texto(dados, "nome_no_fluxo") || null : null,
+    tipo_comissao: tipo,
+    comissao_percentual: tipo === "loja" ? (metas[0]?.percentual ?? (pct ?? 0) / 100) : tipo === "vendas" && dados.get("vendedora") === "on" ? (pct ?? 0) / 100 : null,
+    nome_no_fluxo: tipo === "vendas" && dados.get("vendedora") === "on" ? texto(dados, "nome_no_fluxo") || null : null,
+    metas: tipo === "loja" ? metas : null,
+    fixo_mensal: num("fixo_mensal") ?? 0,
+    valor_diaria: tipo === "diaria" ? num("valor_diaria") ?? 0 : null,
     recebe_vt: dados.get("recebe_vt") === "on",
     vt_conta_sabado: dados.get("vt_conta_sabado") === "on",
     vt_tarifa: num("vt_tarifa") ?? 0,
@@ -83,7 +94,7 @@ export async function salvarRegra(_: EstadoAcao, dados: FormData): Promise<Estad
     observacao: texto(dados, "observacao") || null,
     atualizado_em: new Date().toISOString(),
   };
-  if ([regra.vt_tarifa, regra.ajuda_custo, regra.bonus_fixo, regra.salario_base ?? 0, regra.vt_desconto_valor ?? 0].some((v) => v < 0)) return { erro: "Os valores não podem ser negativos." };
+  if ([regra.vt_tarifa, regra.ajuda_custo, regra.bonus_fixo, regra.salario_base ?? 0, regra.vt_desconto_valor ?? 0, regra.fixo_mensal, regra.valor_diaria ?? 0].some((v) => v < 0)) return { erro: "Os valores não podem ser negativos." };
   const supabase = await supabaseServidor();
   const { error } = await supabase.from("folha_regras").upsert(regra);
   if (error) return { erro: mensagem(error.message) };
@@ -155,4 +166,28 @@ export async function salvarAjuste(_: EstadoAcao, dados: FormData): Promise<Esta
   if (error) return { erro: mensagem(error.message) };
   revalidatePath(CAMINHO);
   return { ok: "Ajuste salvo." };
+}
+
+/** Diária do corte: dia trabalhado, peças cortadas e valor (vem a diária da regra). */
+export async function lancarDiaria(_: EstadoAcao, dados: FormData): Promise<EstadoAcao> {
+  const pessoa = texto(dados, "pessoa_id"), data = texto(dados, "data");
+  if (!uuid.test(pessoa) || !dataIso.test(data)) return { erro: "Escolha o dia." };
+  const pecasTxt = texto(dados, "pecas");
+  const pecas = pecasTxt ? Number(pecasTxt) : null;
+  if (pecas != null && (!Number.isInteger(pecas) || pecas < 0)) return { erro: "Peças: um número inteiro." };
+  const valor = lerValor(dados.get("valor"));
+  if (valor == null || valor < 0) return { erro: "Informe o valor da diária." };
+  const supabase = await supabaseServidor();
+  const { error } = await supabase.from("folha_diarias").upsert({ pessoa_id: pessoa, data, pecas, valor, observacao: texto(dados, "observacao") || null }, { onConflict: "pessoa_id,data" });
+  if (error) return { erro: mensagem(error.message) };
+  revalidatePath(CAMINHO);
+  return { ok: `Dia ${data.slice(8, 10)}/${data.slice(5, 7)} lançado.` };
+}
+
+export async function excluirDiaria(dados: FormData) {
+  const id = Number(dados.get("id"));
+  if (!Number.isInteger(id)) return;
+  const supabase = await supabaseServidor();
+  await supabase.from("folha_diarias").delete().eq("id", id);
+  revalidatePath(CAMINHO);
 }

@@ -111,9 +111,9 @@ export async function gerarPdfFolha(folha: Folha, linhas: LinhaFolha[], soUma?: 
       const yy = y + 18 + i * rh + rh * 0.66;
       if (i > 0) { draw(C.linha); doc.setLineWidth(0.15); doc.line(M + 6, y + 18 + i * rh, M + W - 6, y + 18 + i * rh); }
       fonte("normal", 9); ink(C.preto); doc.text(l.pessoa.nome, cols.nome, yy);
-      ink(C.suave); doc.text(l.vendedora ? reais(l.realizado) : "—", cols.venda, yy, { align: "right" });
+      ink(C.suave); doc.text(l.vendedora || l.tipo === "loja" ? reais(l.realizado) : "—", cols.venda, yy, { align: "right" });
       fonte("bold", 9); ink(C.preto);
-      doc.text(l.vendedora || l.itensComissao.length ? reais(l.somaComissao) : "—", cols.comissao, yy, { align: "right" });
+      doc.text(l.vendedora || l.tipo !== "vendas" || l.fixo || l.itensComissao.length ? reais(l.somaComissao) : "—", cols.comissao, yy, { align: "right" });
       doc.text(l.regra.recebe_vt || l.itensVt.length ? reais(l.somaVt) : "—", cols.vt, yy, { align: "right" });
       doc.text(reais(l.total), cols.total, yy, { align: "right" });
     });
@@ -134,10 +134,14 @@ export async function gerarPdfFolha(folha: Folha, linhas: LinhaFolha[], soUma?: 
     primeira = false;
     cabecalho(`Recibo de ${l.pessoa.nome}`, reais(l.total), "TOTAL A RECEBER");
     let y = 44;
-    if (l.vendedora || l.itensComissao.length) {
-      y = bloco(y, `Comissão de ${nomeDoMes(folha.mes).split(" ")[0]}`, [
-        ...(l.vendedora ? [{ rotulo: "Vendas no mês", valor: l.realizado, detalhe: l.realizadoDoFluxo ? "da Equipe do fluxo" : "valor ajustado" },
+    if (l.vendedora || l.tipo !== "vendas" || l.fixo || l.itensComissao.length) {
+      y = bloco(y, `${l.tipo === "diaria" ? "Diárias" : "Comissão"} de ${nomeDoMes(folha.mes).split(" ")[0]}`, [
+        ...(l.vendedora ? [{ rotulo: "Vendas no mês", valor: l.realizado, detalhe: l.realizadoDoFluxo ? "do HeraDash" : "valor ajustado" },
           { rotulo: `Comissão (${percentualBR(l.percentual)})`, valor: l.comissao, forte: true }] : []),
+        ...(l.tipo === "loja" ? [{ rotulo: "Vendas da loja no mês", valor: l.realizado, detalhe: l.realizadoDoFluxo ? "do HeraDash" : "valor ajustado" },
+          { rotulo: `Comissão (${percentualBR(l.percentual)})`, valor: l.comissao, forte: true }] : []),
+        ...(l.tipo === "diaria" ? [{ rotulo: "Diárias de corte", valor: l.comissao, detalhe: `${l.diarias.length} dias · ${l.pecas} peças`, forte: true }] : []),
+        ...(l.fixo ? [{ rotulo: "Fixo mensal", valor: l.fixo }] : []),
         ...l.itensComissao.map((i) => ({ rotulo: rotuloItem(i), valor: Number(i.valor) })),
       ], "A receber da comissão", l.somaComissao);
     }

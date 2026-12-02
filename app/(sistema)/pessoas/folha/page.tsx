@@ -10,10 +10,10 @@ import { BotaoEnviar, FormAcao } from "@/components/form-acao";
 import { AvisoDaUrl, CancelarJanela, JanelaLateral } from "@/components/janela-lateral";
 import { BotaoPdfFolha } from "@/components/folha/botao-pdf";
 import { CamposItem } from "@/components/folha/campos-item";
-import { calcularFolha, casarEquipe, feriadosDoPeriodo, periodoPadrao, dataBR, percentualBR, tipoItem, type Ajuste, type Folha, type Item, type LinhaFolha, type Pessoa, type Regra } from "@/lib/folha";
+import { calcularFolha, casarEquipe, metaAlcancada, type Diaria, feriadosDoPeriodo, periodoPadrao, dataBR, percentualBR, tipoItem, type Ajuste, type Folha, type Item, type LinhaFolha, type Pessoa, type Regra } from "@/lib/folha";
 import { lerLinhas } from "@/lib/fluxo";
 import { reais } from "@/lib/formatos";
-import { criarFolha, excluirItem, incluirPessoa, lancarItem, salvarAjuste, salvarPeriodo, salvarRegra } from "./acoes";
+import { criarFolha, excluirDiaria, excluirItem, incluirPessoa, lancarDiaria, lancarItem, salvarAjuste, salvarPeriodo, salvarRegra } from "./acoes";
 import { descontarParcela, mudarParcela } from "../retiradas/acoes";
 
 export const metadata = { title: "Folha" };
@@ -44,7 +44,8 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
   // Parcelas de retirada da folha deste mês: as que vencem até o fim do mês seguinte (dia 7) e ainda estão abertas,
   // mais as que já foram descontadas nesta folha.
   const fimMesSeguinte = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)) + 1, 0)).toISOString().slice(0, 10);
-  const [{ data: folhaR }, { data: regrasR }, { data: pessoasR }, { data: fluxoR }, { data: ajustesR }, { data: itensR }, { data: parcelasR }] = await Promise.all([
+  const fimMes = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  const [{ data: folhaR }, { data: regrasR }, { data: pessoasR }, { data: fluxoR }, { data: ajustesR }, { data: itensR }, { data: parcelasR }, { data: heraMesR }, { data: heraDiasR }, { data: diariasR }] = await Promise.all([
     supabase.from("folhas").select("mes, vt_inicio, vt_fim, feriados, fechada_em").eq("mes", mes).maybeSingle(),
     supabase.from("folha_regras").select("*"),
     supabase.from("pessoas").select("id, nome, nome_vendas").is("arquivado_em", null).order("nome"),
@@ -53,7 +54,14 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
     supabase.from("folha_itens").select("id, pessoa_id, parte, tipo, descricao, valor").eq("mes", mes).order("id"),
     supabase.from("retirada_parcelas").select("id, numero, de, vencimento, valor, situacao, folha_mes, retirada:retiradas(pessoa_id, data)")
       .or(`and(situacao.eq.aberta,vencimento.lte.${fimMesSeguinte}),folha_mes.eq.${mes}`).order("vencimento"),
+    supabase.from("hera_meses").select("metricas").eq("mes", mes),
+    supabase.from("hera_dias").select("faturamento").gte("data", mes).lte("data", fimMes),
+    supabase.from("folha_diarias").select("id, pessoa_id, data, pecas, valor, observacao").gte("data", mes).lte("data", fimMes).order("data"),
   ]);
+  // Total vendido pela loja no mês (base da comissão da gerente): resumo do HeraDash, ou a soma dos dias.
+  const lojaMes = ((heraMesR ?? []) as { metricas: { VALOR_TOTAL?: number } | null }[]).reduce((t, m) => t + n(m.metricas?.VALOR_TOTAL), 0);
+  const vendasLoja = lojaMes || ((heraDiasR ?? []) as { faturamento: number }[]).reduce((t, d) => t + n(d.faturamento), 0);
+  const diarias = ((diariasR ?? []) as Diaria[]).map((d) => ({ ...d, valor: n(d.valor) }));
   type ParcelaFolha = { id: number; numero: number; de: number; vencimento: string; valor: number; situacao: string; folha_mes: string | null; retirada: { pessoa_id: string; data: string } | null };
   const parcelas = (parcelasR ?? []) as unknown as ParcelaFolha[];
   // A folha do mês começa sozinha: as vendas do HeraDash já entram enquanto o mês corre.
@@ -69,8 +77,11 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
   const equipeFluxo = lerLinhas((fluxoR as { vendedoras: unknown } | null)?.vendedoras);
   const linhas: LinhaFolha[] = folha ? calcularFolha({
     folha, pessoas, regras, equipeFluxo, ajustes: (ajustesR ?? []) as Ajuste[], itens: ((itensR ?? []) as Item[]).map((i) => ({ ...i, valor: n(i.valor) })),
+    vendasLoja, diarias,
   }) : [];
-  const vendedoras = linhas.filter((l) => l.vendedora || l.itensComissao.length);
+  const gerentes = linhas.filter((l) => l.tipo === "loja");
+  const cortes = linhas.filter((l) => l.tipo === "diaria");
+  const vendedoras = linhas.filter((l) => l.tipo === "vendas" && (l.vendedora || l.itensComissao.length || l.fixo));
   const comVt = linhas.filter((l) => l.regra.recebe_vt || l.ajudaCusto || l.bonusFixo || l.itensVt.length);
   const soma = (f: (l: LinhaFolha) => number) => linhas.reduce((t, l) => t + f(l), 0);
   const totalEquipeFluxo = equipeFluxo.reduce((t, e) => t + e.valor, 0);
@@ -149,6 +160,84 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
               </div>
             ) : <p className="painel-corpo mini">Nenhuma vendedora com comissão. Marque em Regras da equipe.</p>}
           </section>
+
+          {gerentes.map((l) => {
+            const metas = [...(l.regra.metas ?? [])].sort((a, b) => a.a_partir - b.a_partir);
+            const { atual, proxima } = metaAlcancada(metas, l.realizado);
+            const lanc = l.itensComissao.reduce((t, i) => t + i.valor, 0);
+            const falta = proxima ? proxima.a_partir - l.realizado : 0;
+            return (
+              <section key={l.pessoa.id} className="painel" style={{ marginBottom: 16 }} id={`gerente-${l.pessoa.id}`}>
+                <div className="painel-topo">
+                  <div><h2>{l.pessoa.nome} · gerente comercial</h2><p>Fixo + percentual sobre tudo o que a loja vendeu no mês, pela meta alcançada</p></div>
+                  <Link className="botao leve pequeno" href={`${base}&pessoa=${l.pessoa.id}`} scroll={false}>Abrir recibo</Link>
+                </div>
+                <div className="fg-cartoes">
+                  <div><span>Vendas da loja</span><strong>{reais(l.realizado)}</strong><small>{l.realizadoDoFluxo ? "do HeraDash" : "valor ajustado"}</small></div>
+                  <div><span>Comissão {percentualBR(l.percentual)}</span><strong>{reais(l.comissao)}</strong><small>{l.percentualAjustado ? "percentual ajustado neste mês" : atual ? `meta de ${reais(atual.a_partir)}` : "sem meta"}</small></div>
+                  <div><span>Fixo</span><strong>{reais(l.fixo)}</strong><small>{l.itensComissao.length ? `lançamentos ${reais(lanc)}` : "sem lançamentos"}</small></div>
+                  <div className="fg-total"><span>A receber</span><strong>{reais(l.somaComissao)}</strong><small>comissão + fixo + lançamentos</small></div>
+                </div>
+                {metas.length > 0 && (
+                  <div className="fg-metas">
+                    {metas.map((m, i) => {
+                      const ok = l.realizado >= m.a_partir;
+                      return (
+                        <div key={i} className={`fg-meta${ok ? " ok" : ""}${atual === m ? " atual" : ""}`}>
+                          <span>{m.a_partir ? `A partir de ${reais(m.a_partir)}` : "Base"}</span>
+                          <b>{percentualBR(m.percentual)}</b>
+                          <small>{reais(l.realizado * m.percentual)}</small>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                {proxima && <p className="painel-corpo mini">Faltam <b>{reais(falta)}</b> em vendas para a próxima meta ({percentualBR(proxima.percentual)}: comissão de {reais(proxima.a_partir * proxima.percentual)} ou mais).</p>}
+              </section>
+            );
+          })}
+
+          {cortes.map((l) => (
+            <section key={l.pessoa.id} className="painel" style={{ marginBottom: 16 }} id={`corte-${l.pessoa.id}`}>
+              <div className="painel-topo">
+                <div><h2>{l.pessoa.nome} · corte</h2><p>Diárias de {nomeMes(mes)}: {l.diarias.length} {l.diarias.length === 1 ? "dia" : "dias"} × {reais(n(l.regra.valor_diaria))} · {l.pecas} peças cortadas</p></div>
+                <Link className="botao leve pequeno" href={`${base}&pessoa=${l.pessoa.id}`} scroll={false}>Abrir recibo</Link>
+              </div>
+              <div className="fg-cartoes">
+                <div><span>Dias trabalhados</span><strong>{l.diarias.length}</strong><small>{l.pecas} peças</small></div>
+                <div><span>Diárias</span><strong>{reais(l.comissao)}</strong><small>{l.diarias.length ? `média ${Math.round(l.pecas / Math.max(1, l.diarias.filter((d) => d.pecas).length))} peças/dia` : "nenhum dia lançado"}</small></div>
+                <div><span>Lançamentos</span><strong>{reais(l.itensComissao.reduce((t, i) => t + i.valor, 0) + l.fixo)}</strong><small>adiantamentos, descontos…</small></div>
+                <div className="fg-total"><span>A receber</span><strong>{reais(l.somaComissao)}</strong><small>diárias + lançamentos</small></div>
+              </div>
+              <FormAcao acao={lancarDiaria} limparAoSalvar className="fg-lancar">
+                <input type="hidden" name="pessoa_id" value={l.pessoa.id} />
+                <div className="campo"><label htmlFor={`d-data-${l.pessoa.id}`}>Dia</label><input id={`d-data-${l.pessoa.id}`} type="date" name="data" min={mes} max={fimMes} defaultValue={hoje >= mes && hoje <= fimMes ? hoje : mes} required /></div>
+                <div className="campo"><label htmlFor={`d-pecas-${l.pessoa.id}`}>Peças</label><input id={`d-pecas-${l.pessoa.id}`} name="pecas" inputMode="numeric" placeholder="80" /></div>
+                <div className="campo"><label htmlFor={`d-valor-${l.pessoa.id}`}>Valor</label><input id={`d-valor-${l.pessoa.id}`} name="valor" inputMode="decimal" defaultValue={campo(n(l.regra.valor_diaria))} required /></div>
+                <div className="campo"><label htmlFor={`d-obs-${l.pessoa.id}`}>Observação</label><input id={`d-obs-${l.pessoa.id}`} name="observacao" maxLength={200} placeholder="Ex.: meio período" /></div>
+                <BotaoEnviar className="botao pequeno">Lançar dia</BotaoEnviar>
+              </FormAcao>
+              {l.diarias.length > 0 ? (
+                <div className="tabela-rolagem">
+                  <table className="tabela">
+                    <thead><tr><th>Dia</th><th className="num">Peças</th><th>Observação</th><th className="num">Valor</th><th /></tr></thead>
+                    <tbody>
+                      {l.diarias.map((d) => (
+                        <tr key={d.id}>
+                          <td>{["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][new Date(`${d.data}T12:00:00Z`).getUTCDay()]}, {dataBR(d.data).slice(0, 5)}</td>
+                          <td className="num">{d.pecas ?? "—"}</td>
+                          <td className="mini">{d.observacao ?? ""}</td>
+                          <td className="num">{reais(d.valor)}</td>
+                          <td className="num"><form action={excluirDiaria}><input type="hidden" name="id" value={d.id} /><button type="submit" className="fx-tirar" aria-label={`Excluir o dia ${dataBR(d.data)}`}><Icone nome="fechar" tamanho={14} /></button></form></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot><tr><td>{l.diarias.length} dias</td><td className="num">{l.pecas}</td><td /><td className="num">{reais(l.comissao)}</td><td /></tr></tfoot>
+                  </table>
+                </div>
+              ) : <p className="painel-corpo mini">Nenhum dia de corte lançado em {nomeMes(mes)}.</p>}
+            </section>
+          ))}
 
           <section className="painel">
             <div className="painel-topo"><div><h2>Vale-transporte e ajuda de custo</h2><p>Período de {dataBR(folha.vt_inicio)} a {dataBR(folha.vt_fim)}{folha.feriados?.length ? ` · feriados: ${folha.feriados.map((d) => dataBR(d).slice(0, 5)).join(", ")}` : ""}</p></div></div>
@@ -232,10 +321,12 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
             <div className="bloco-janela">
               <h3>Recibo</h3>
               <ul className="fx-lista">
-                {linhaAberta.vendedora && <>
-                  <li><span>Vendas no mês {linhaAberta.realizadoDoFluxo ? "(Equipe do fluxo)" : "(ajustado)"}</span><span className="fx-valor">{reais(linhaAberta.realizado)}</span></li>
+                {(linhaAberta.vendedora || linhaAberta.tipo === "loja") && <>
+                  <li><span>{linhaAberta.tipo === "loja" ? "Vendas da loja" : "Vendas no mês"} {linhaAberta.realizadoDoFluxo ? "(HeraDash)" : "(ajustado)"}</span><span className="fx-valor">{reais(linhaAberta.realizado)}</span></li>
                   <li><span>Comissão ({percentualBR(linhaAberta.percentual)})</span><span className="fx-valor">{reais(linhaAberta.comissao)}</span></li>
                 </>}
+                {linhaAberta.tipo === "diaria" && <li><span>Diárias ({linhaAberta.diarias.length} dias · {linhaAberta.pecas} peças)</span><span className="fx-valor">{reais(linhaAberta.comissao)}</span></li>}
+                {linhaAberta.fixo > 0 && <li><span>Fixo mensal</span><span className="fx-valor">{reais(linhaAberta.fixo)}</span></li>}
                 {linhaAberta.regra.recebe_vt && <li><span>Vale-transporte ({linhaAberta.dias} dias × {reais(Number(linhaAberta.regra.vt_tarifa))})</span><span className="fx-valor">{reais(linhaAberta.vt)}</span></li>}
                 {linhaAberta.descontoVt > 0 && <li><span>Desconto do VT (6%)</span><span className="fx-valor atrasado">{reais(-linhaAberta.descontoVt)}</span></li>}
                 {linhaAberta.ajudaCusto > 0 && <li><span>Ajuda de custo</span><span className="fx-valor">{reais(linhaAberta.ajudaCusto)}</span></li>}
@@ -275,8 +366,8 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
                 <input type="hidden" name="mes" value={mes} />
                 <input type="hidden" name="pessoa_id" value={linhaAberta.pessoa.id} />
                 <div className="campos duas">
-                  {linhaAberta.vendedora && <div className="campo"><label htmlFor="aj-real">Vendeu no mês</label><input id="aj-real" name="realizado" inputMode="decimal" defaultValue={linhaAberta.realizadoDoFluxo ? "" : campo(linhaAberta.realizado)} placeholder={reais(linhaAberta.realizado)} /><span className="ajuda">Em branco: o que o HeraDash mostra (atualiza de hora em hora).</span></div>}
-                  {linhaAberta.vendedora && <div className="campo"><label htmlFor="aj-pct">Comissão deste mês (%)</label><input id="aj-pct" name="percentual" inputMode="decimal" defaultValue={linhaAberta.percentualAjustado ? campo(Math.round(linhaAberta.percentual * 10000) / 100) : ""} placeholder={campo(Math.round(Number(linhaAberta.regra.comissao_percentual ?? 0) * 10000) / 100)} /><span className="ajuda">Em branco: o percentual da regra.</span></div>}
+                  {(linhaAberta.vendedora || linhaAberta.tipo === "loja") && <div className="campo"><label htmlFor="aj-real">{linhaAberta.tipo === "loja" ? "Vendas da loja no mês" : "Vendeu no mês"}</label><input id="aj-real" name="realizado" inputMode="decimal" defaultValue={linhaAberta.realizadoDoFluxo ? "" : campo(linhaAberta.realizado)} placeholder={reais(linhaAberta.realizado)} /><span className="ajuda">Em branco: o que o HeraDash mostra (atualiza de hora em hora).</span></div>}
+                  {(linhaAberta.vendedora || linhaAberta.tipo === "loja") && <div className="campo"><label htmlFor="aj-pct">Comissão deste mês (%)</label><input id="aj-pct" name="percentual" inputMode="decimal" defaultValue={linhaAberta.percentualAjustado ? campo(Math.round(linhaAberta.percentual * 10000) / 100) : ""} placeholder={campo(Math.round((linhaAberta.percentualAjustado ? Number(linhaAberta.regra.comissao_percentual ?? 0) : linhaAberta.percentual) * 10000) / 100)} /><span className="ajuda">{linhaAberta.tipo === "loja" ? "Em branco: o da meta alcançada." : "Em branco: o percentual da regra."}</span></div>}
                   {linhaAberta.regra.recebe_vt && <div className="campo"><label htmlFor="aj-dias">Dias de VT</label><input id="aj-dias" name="dias_vt" inputMode="numeric" defaultValue={linhaAberta.diasAjustados ? linhaAberta.dias : ""} placeholder={String(linhaAberta.dias)} /><span className="ajuda">Para faltas ou férias.</span></div>}
                 </div>
                 <div style={{ marginTop: 12 }}><BotaoEnviar className="botao leve pequeno">Salvar ajustes</BotaoEnviar></div>
@@ -340,7 +431,32 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
                 <label className="guardar-padrao"><input type="checkbox" name="ativo" defaultChecked={regraAberta.ativo} /><span><b style={{ display: "block" }}>Está na folha</b>Desmarque quando a pessoa sair.</span></label>
               </div>
               <div className="bloco-janela">
-                <h3>Comissão</h3>
+                <h3>Como recebe</h3>
+                <div className="campo">
+                  <label htmlFor="rg-tipo">Tipo</label>
+                  <select id="rg-tipo" name="tipo_comissao" defaultValue={regraAberta.tipo_comissao ?? "vendas"}>
+                    <option value="vendas">Vendedora: % sobre o que ela vendeu</option>
+                    <option value="loja">Gerente: % sobre o total da loja, por meta</option>
+                    <option value="diaria">Diária (ex.: corte)</option>
+                  </select>
+                </div>
+                <div className="campos duas" style={{ marginTop: 12 }}>
+                  <div className="campo"><label htmlFor="rg-fixo">Fixo mensal</label><input id="rg-fixo" name="fixo_mensal" inputMode="decimal" defaultValue={campo(n(regraAberta.fixo_mensal))} placeholder="0,00" /><span className="ajuda">Entra junto com a comissão.</span></div>
+                  <div className="campo"><label htmlFor="rg-diaria">Valor da diária</label><input id="rg-diaria" name="valor_diaria" inputMode="decimal" defaultValue={campo(regraAberta.valor_diaria)} placeholder="300,00" /><span className="ajuda">Só para o tipo diária.</span></div>
+                </div>
+                <p className="mini" style={{ marginTop: 12 }}>Metas da gerente (só para o tipo gerente): a partir de quanto a loja vendeu, qual percentual.</p>
+                {Array.from({ length: 5 }, (_, i) => {
+                  const m = [...(regraAberta.metas ?? [])].sort((a, b) => a.a_partir - b.a_partir)[i];
+                  return (
+                    <div key={i} className="campos duas" style={{ marginTop: 8 }}>
+                      <div className="campo"><label htmlFor={`rg-mv-${i}`}>{i === 0 ? "Base (a partir de)" : `${i}ª meta: a partir de`}</label><input id={`rg-mv-${i}`} name={`meta_valor_${i}`} inputMode="decimal" defaultValue={m ? campo(m.a_partir) : ""} placeholder={i === 0 ? "0" : ""} /></div>
+                      <div className="campo"><label htmlFor={`rg-mp-${i}`}>Percentual (%)</label><input id={`rg-mp-${i}`} name={`meta_pct_${i}`} inputMode="decimal" defaultValue={m ? campo(Math.round(m.percentual * 10000) / 100) : ""} /></div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="bloco-janela">
+                <h3>Comissão de vendedora</h3>
                 <label className="guardar-padrao"><input type="checkbox" name="vendedora" defaultChecked={regraAberta.comissao_percentual != null} /><span><b style={{ display: "block" }}>Recebe comissão sobre as vendas</b>As vendas vêm da Equipe do fluxo financeiro.</span></label>
                 <div className="campos duas" style={{ marginTop: 12 }}>
                   <div className="campo"><label htmlFor="rg-pct">Percentual (%)</label><input id="rg-pct" name="comissao_percentual" inputMode="decimal" defaultValue={regraAberta.comissao_percentual != null ? campo(Math.round(Number(regraAberta.comissao_percentual) * 10000) / 100) : ""} placeholder="3,5" /></div>
