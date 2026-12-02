@@ -145,10 +145,13 @@ export async function salvarAjuste(_: EstadoAcao, dados: FormData): Promise<Esta
   const dias = diasTexto ? Number(diasTexto) : null;
   if (dias != null && (!Number.isInteger(dias) || dias < 0 || dias > 31)) return { erro: "Dias de VT: um número de 0 a 31." };
   if (realizado != null && realizado < 0) return { erro: "O valor vendido não pode ser negativo." };
+  const pctNum = texto(dados, "percentual") ? lerValor(dados.get("percentual")) : null;
+  if (pctNum != null && (pctNum < 0 || pctNum > 30)) return { erro: "Comissão: um percentual de 0 a 30." };
+  const percentual = pctNum == null ? null : Math.round(pctNum * 100) / 10000; // 3,5 → 0,035
   const supabase = await supabaseServidor();
-  const { error } = realizado == null && dias == null
+  const { error } = realizado == null && dias == null && percentual == null
     ? await supabase.from("folha_pessoas").delete().eq("mes", mes).eq("pessoa_id", pessoa)
-    : await supabase.from("folha_pessoas").upsert({ mes, pessoa_id: pessoa, realizado, dias_vt: dias });
+    : await supabase.from("folha_pessoas").upsert({ mes, pessoa_id: pessoa, realizado, dias_vt: dias, percentual });
   if (error) return { erro: mensagem(error.message) };
   revalidatePath(CAMINHO);
   return { ok: "Ajuste salvo." };

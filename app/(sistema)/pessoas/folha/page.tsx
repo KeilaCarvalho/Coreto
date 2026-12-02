@@ -10,7 +10,7 @@ import { BotaoEnviar, FormAcao } from "@/components/form-acao";
 import { AvisoDaUrl, CancelarJanela, JanelaLateral } from "@/components/janela-lateral";
 import { BotaoPdfFolha } from "@/components/folha/botao-pdf";
 import { CamposItem } from "@/components/folha/campos-item";
-import { calcularFolha, dataBR, percentualBR, tipoItem, type Ajuste, type Folha, type Item, type LinhaFolha, type Pessoa, type Regra } from "@/lib/folha";
+import { calcularFolha, casarEquipe, feriadosDoPeriodo, periodoPadrao, dataBR, percentualBR, tipoItem, type Ajuste, type Folha, type Item, type LinhaFolha, type Pessoa, type Regra } from "@/lib/folha";
 import { lerLinhas } from "@/lib/fluxo";
 import { reais } from "@/lib/formatos";
 import { criarFolha, excluirItem, incluirPessoa, lancarItem, salvarAjuste, salvarPeriodo, salvarRegra } from "./acoes";
@@ -47,16 +47,23 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
   const [{ data: folhaR }, { data: regrasR }, { data: pessoasR }, { data: fluxoR }, { data: ajustesR }, { data: itensR }, { data: parcelasR }] = await Promise.all([
     supabase.from("folhas").select("mes, vt_inicio, vt_fim, feriados, fechada_em").eq("mes", mes).maybeSingle(),
     supabase.from("folha_regras").select("*"),
-    supabase.from("pessoas").select("id, nome").is("arquivado_em", null).order("nome"),
+    supabase.from("pessoas").select("id, nome, nome_vendas").is("arquivado_em", null).order("nome"),
     supabase.from("fluxo_meses").select("vendedoras").eq("mes", mes).maybeSingle(),
-    supabase.from("folha_pessoas").select("pessoa_id, realizado, dias_vt").eq("mes", mes),
+    supabase.from("folha_pessoas").select("pessoa_id, realizado, dias_vt, percentual").eq("mes", mes),
     supabase.from("folha_itens").select("id, pessoa_id, parte, tipo, descricao, valor").eq("mes", mes).order("id"),
     supabase.from("retirada_parcelas").select("id, numero, de, vencimento, valor, situacao, folha_mes, retirada:retiradas(pessoa_id, data)")
       .or(`and(situacao.eq.aberta,vencimento.lte.${fimMesSeguinte}),folha_mes.eq.${mes}`).order("vencimento"),
   ]);
   type ParcelaFolha = { id: number; numero: number; de: number; vencimento: string; valor: number; situacao: string; folha_mes: string | null; retirada: { pessoa_id: string; data: string } | null };
   const parcelas = (parcelasR ?? []) as unknown as ParcelaFolha[];
-  const folha = folhaR as Folha | null;
+  // A folha do mês começa sozinha: as vendas do HeraDash já entram enquanto o mês corre.
+  let folha = folhaR as Folha | null;
+  if (!folha) {
+    const { inicio, fim } = periodoPadrao(mes);
+    const { data: nova } = await supabase.from("folhas").insert({ mes, vt_inicio: inicio, vt_fim: fim, feriados: feriadosDoPeriodo(inicio, fim) })
+      .select("mes, vt_inicio, vt_fim, feriados, fechada_em").maybeSingle();
+    folha = (nova as Folha | null) ?? null;
+  }
   const regras = (regrasR ?? []) as Regra[];
   const pessoas = (pessoasR ?? []) as Pessoa[];
   const equipeFluxo = lerLinhas((fluxoR as { vendedoras: unknown } | null)?.vendedoras);
@@ -68,9 +75,7 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
   const soma = (f: (l: LinhaFolha) => number) => linhas.reduce((t, l) => t + f(l), 0);
   const totalEquipeFluxo = equipeFluxo.reduce((t, e) => t + e.valor, 0);
   // Quem está na Equipe do fluxo e não está ligado a nenhuma vendedora da folha (ex.: Nuvemshop).
-  const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const ligados = new Set(regras.filter((r) => r.nome_no_fluxo).map((r) => norm(r.nome_no_fluxo!)));
-  const semComissao = equipeFluxo.filter((e) => !ligados.has(norm(e.nome)));
+  const semComissao = casarEquipe(regras.filter((r) => r.ativo && r.comissao_percentual != null), pessoas, equipeFluxo).sobra.filter((e) => e.valor);
 
   const linhaAberta = abrirPessoa ? linhas.find((l) => l.pessoa.id === abrirPessoa) ?? null : null;
   const regraAberta = abrirRegra ? regras.find((r) => r.pessoa_id === abrirRegra) ?? null : null;
@@ -82,7 +87,7 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
     <>
       <Cabecalho
         titulo={`Folha de ${nomeMes(mes)}`}
-        descricao={`Comissões de ${nomeMes(mes)} e o vale-transporte com ajuda de custo do período seguinte. As vendas de cada vendedora vêm da Equipe do fluxo financeiro.`}
+        descricao={`Comissões de ${nomeMes(mes)} e o vale-transporte com ajuda de custo do período seguinte. As vendas de cada vendedora vêm do HeraDash e atualizam de hora em hora até o mês fechar.`}
         acoes={folha && <>
           <BotaoPdfFolha folha={folha} linhas={linhas} />
           <Link className="botao leve" href={`${base}&regras=1`} scroll={false}><Icone nome="equipe" />Regras da equipe</Link>
@@ -129,9 +134,9 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
                       const lanc = l.itensComissao.reduce((t, i) => t + i.valor, 0);
                       return (
                         <LinhaClicavel key={l.pessoa.id} href={`${base}&pessoa=${l.pessoa.id}`}>
-                          <td><Link className="linha-link" href={`${base}&pessoa=${l.pessoa.id}`} scroll={false}>{l.pessoa.nome}</Link>{!l.realizadoDoFluxo && l.vendedora && <div className="mini">{l.realizado ? "valor ajustado" : "sem vendas no fluxo"}</div>}</td>
+                          <td><Link className="linha-link" href={`${base}&pessoa=${l.pessoa.id}`} scroll={false}>{l.pessoa.nome}</Link>{!l.realizadoDoFluxo && l.vendedora && <div className="mini">{l.realizado ? "valor ajustado" : "sem vendas no mês"}</div>}</td>
                           <td className="num">{reais(l.realizado)}</td>
-                          <td className="num mini">{percentualBR(l.percentual)}</td>
+                          <td className="num mini">{percentualBR(l.percentual)}{l.percentualAjustado && <div className="mini">só este mês</div>}</td>
                           <td className="num">{reais(l.comissao)}</td>
                           <td className={`num${lanc < 0 ? " atrasado" : ""}`}>{l.itensComissao.length ? reais(lanc) : <span className="mini">—</span>}</td>
                           <td className="num"><strong>{reais(l.somaComissao)}</strong></td>
@@ -270,7 +275,8 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
                 <input type="hidden" name="mes" value={mes} />
                 <input type="hidden" name="pessoa_id" value={linhaAberta.pessoa.id} />
                 <div className="campos duas">
-                  {linhaAberta.vendedora && <div className="campo"><label htmlFor="aj-real">Vendeu no mês</label><input id="aj-real" name="realizado" inputMode="decimal" defaultValue={linhaAberta.realizadoDoFluxo ? "" : campo(linhaAberta.realizado)} placeholder={reais(linhaAberta.realizado)} /><span className="ajuda">Em branco: o valor da Equipe do fluxo.</span></div>}
+                  {linhaAberta.vendedora && <div className="campo"><label htmlFor="aj-real">Vendeu no mês</label><input id="aj-real" name="realizado" inputMode="decimal" defaultValue={linhaAberta.realizadoDoFluxo ? "" : campo(linhaAberta.realizado)} placeholder={reais(linhaAberta.realizado)} /><span className="ajuda">Em branco: o que o HeraDash mostra (atualiza de hora em hora).</span></div>}
+                  {linhaAberta.vendedora && <div className="campo"><label htmlFor="aj-pct">Comissão deste mês (%)</label><input id="aj-pct" name="percentual" inputMode="decimal" defaultValue={linhaAberta.percentualAjustado ? campo(Math.round(linhaAberta.percentual * 10000) / 100) : ""} placeholder={campo(Math.round(Number(linhaAberta.regra.comissao_percentual ?? 0) * 10000) / 100)} /><span className="ajuda">Em branco: o percentual da regra.</span></div>}
                   {linhaAberta.regra.recebe_vt && <div className="campo"><label htmlFor="aj-dias">Dias de VT</label><input id="aj-dias" name="dias_vt" inputMode="numeric" defaultValue={linhaAberta.diasAjustados ? linhaAberta.dias : ""} placeholder={String(linhaAberta.dias)} /><span className="ajuda">Para faltas ou férias.</span></div>}
                 </div>
                 <div style={{ marginTop: 12 }}><BotaoEnviar className="botao leve pequeno">Salvar ajustes</BotaoEnviar></div>

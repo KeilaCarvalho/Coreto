@@ -5,9 +5,9 @@ export type Regra = {
   recebe_vt: boolean; vt_conta_sabado: boolean; vt_tarifa: number; vt_desconta: boolean;
   salario_base: number | null; vt_desconto_valor: number | null; ajuda_custo: number; bonus_fixo: number; observacao: string | null;
 };
-export type Pessoa = { id: string; nome: string };
+export type Pessoa = { id: string; nome: string; nome_vendas?: string | null };
 export type Folha = { mes: string; vt_inicio: string; vt_fim: string; feriados: string[]; fechada_em: string | null };
-export type Ajuste = { pessoa_id: string; realizado: number | null; dias_vt: number | null };
+export type Ajuste = { pessoa_id: string; realizado: number | null; dias_vt: number | null; percentual?: number | null };
 export type Item = { id: number; pessoa_id: string; parte: "comissao" | "vt"; tipo: string; descricao: string | null; valor: number };
 
 export const TIPOS_ITEM = [
@@ -23,6 +23,27 @@ export const tipoItem = (v: string) => TIPOS_ITEM.find((t) => t.valor === v) ?? 
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+/**
+ * Acha a venda de cada pessoa na Equipe do fluxo (que o robô do HeraDash atualiza de hora em hora).
+ * O nome no fluxo muda ("Katia", "Katiane", "KATIANE BEZERRA"): tenta o nome exato e depois o começo do nome,
+ * pelo "nome no fluxo" da regra, pelo nome da pessoa e pelo nome no relatório de vendas.
+ */
+export function casarEquipe(regras: Regra[], pessoas: Pessoa[], equipe: { nome: string; valor: number }[]) {
+  const livres = equipe.map((e) => ({ k: norm(e.nome), valor: Number(e.valor) || 0, usado: false }));
+  const achado = new Map<string, number>();
+  const nomes = (r: Regra) => { const p = pessoas.find((x) => x.id === r.pessoa_id); return [r.nome_no_fluxo, p?.nome_vendas, p?.nome].filter(Boolean).map((x) => norm(x!)).filter((x) => x.length >= 3); };
+  const passo = (teste: (c: string, k: string) => boolean) => {
+    for (const r of regras) {
+      if (achado.has(r.pessoa_id)) continue;
+      const e = livres.find((l) => !l.usado && nomes(r).some((c) => teste(c, l.k)));
+      if (e) { e.usado = true; achado.set(r.pessoa_id, e.valor); }
+    }
+  };
+  passo((c, k) => c === k);
+  passo((c, k) => k.length >= 4 && (c.startsWith(k) || k.startsWith(c)));
+  return { porPessoa: achado, sobra: equipe.filter((_, i) => !livres[i].usado) };
+}
 
 /* ---------- datas ---------- */
 const meioDia = (iso: string) => new Date(`${iso}T12:00:00Z`);
@@ -70,7 +91,7 @@ export function diasDeTrabalho(inicio: string, fim: string, contaSabado: boolean
 export type LinhaFolha = {
   pessoa: Pessoa; regra: Regra;
   // comissão
-  vendedora: boolean; realizado: number; realizadoDoFluxo: boolean; percentual: number; comissao: number;
+  vendedora: boolean; realizado: number; realizadoDoFluxo: boolean; percentual: number; percentualAjustado: boolean; comissao: number;
   itensComissao: Item[]; somaComissao: number;
   // vale-transporte e ajuda de custo
   dias: number; diasAjustados: boolean; vt: number; descontoVt: number; ajudaCusto: number; bonusFixo: number;
@@ -82,15 +103,16 @@ export function calcularFolha(args: {
   folha: Folha; pessoas: Pessoa[]; regras: Regra[]; equipeFluxo: { nome: string; valor: number }[]; ajustes: Ajuste[]; itens: Item[];
 }): LinhaFolha[] {
   const { folha, pessoas, regras, equipeFluxo, ajustes, itens } = args;
-  const fluxo = new Map(equipeFluxo.map((e) => [norm(e.nome), Number(e.valor) || 0]));
+  const fluxo = casarEquipe(regras.filter((r) => r.comissao_percentual != null), pessoas, equipeFluxo).porPessoa;
   return regras.filter((r) => r.ativo).map((regra) => {
     const pessoa = pessoas.find((p) => p.id === regra.pessoa_id) ?? { id: regra.pessoa_id, nome: "?" };
     const ajuste = ajustes.find((a) => a.pessoa_id === regra.pessoa_id);
     const meus = itens.filter((i) => i.pessoa_id === regra.pessoa_id);
 
-    const percentual = Number(regra.comissao_percentual ?? 0);
     const vendedora = regra.comissao_percentual != null;
-    const doFluxo = regra.nome_no_fluxo ? fluxo.get(norm(regra.nome_no_fluxo)) : undefined;
+    // Percentual do mês (ajuste) ou o da regra.
+    const percentual = ajuste?.percentual != null ? Number(ajuste.percentual) : Number(regra.comissao_percentual ?? 0);
+    const doFluxo = fluxo.get(regra.pessoa_id);
     const realizado = ajuste?.realizado != null ? Number(ajuste.realizado) : doFluxo ?? 0;
     const comissao = vendedora ? r2(realizado * percentual) : 0;
     const itensComissao = meus.filter((i) => i.parte === "comissao");
@@ -109,7 +131,7 @@ export function calcularFolha(args: {
     const somaVt = r2(vt - descontoVt + ajudaCusto + bonusFixo + itensVt.reduce((t, i) => t + Number(i.valor), 0));
 
     return {
-      pessoa, regra, vendedora, realizado, realizadoDoFluxo: ajuste?.realizado == null && doFluxo !== undefined, percentual, comissao,
+      pessoa, regra, vendedora, realizado, realizadoDoFluxo: ajuste?.realizado == null && doFluxo !== undefined, percentual, percentualAjustado: ajuste?.percentual != null, comissao,
       itensComissao, somaComissao, dias, diasAjustados: ajuste?.dias_vt != null, vt, descontoVt, ajudaCusto, bonusFixo, itensVt, somaVt,
       total: r2(somaComissao + somaVt),
     };
