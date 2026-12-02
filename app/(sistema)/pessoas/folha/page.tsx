@@ -18,6 +18,12 @@ import { descontarParcela, mudarParcela } from "../retiradas/acoes";
 
 export const metadata = { title: "Folha" };
 
+const ABAS = [
+  { id: "colaboradores", rotulo: "Colaboradores" },
+  { id: "gerente", rotulo: "Gerente" },
+  { id: "corte", rotulo: "Corte (prestação de serviço)" },
+];
+
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const nomeMes = (mes: string) => MESES[Number(mes.slice(5, 7)) - 1];
 const hojeSP = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
@@ -30,15 +36,16 @@ function Valor({ v }: { v: number }) {
   return <><small>R$</small>{inteiro}{centavos !== undefined && <small style={{ verticalAlign: "baseline", marginLeft: 1 }}>,{centavos}</small>}</>;
 }
 
-export default async function PaginaFolha({ searchParams }: { searchParams: Promise<{ mes?: string; pessoa?: string; regra?: string; regras?: string; periodo?: string }> }) {
+export default async function PaginaFolha({ searchParams }: { searchParams: Promise<{ mes?: string; pessoa?: string; regra?: string; regras?: string; periodo?: string; aba?: string }> }) {
   await exigir("pessoas", "aprovar");
-  const { mes: pedido, pessoa: abrirPessoa, regra: abrirRegra } = await searchParams;
+  const { mes: pedido, pessoa: abrirPessoa, regra: abrirRegra, aba: abaPedida } = await searchParams;
+  const aba = ABAS.some((a) => a.id === abaPedida) ? abaPedida! : "colaboradores";
   const hoje = hojeSP();
   const mesAtual = `${hoje.slice(0, 7)}-01`;
   // Até o dia 15, abre a folha do mês anterior (a que está sendo paga); depois, a do mês corrente.
   const padrao = Number(hoje.slice(8, 10)) <= 15 ? somarMes(mesAtual, -1) : mesAtual;
   const mes = pedido && /^\d{4}-\d{2}$/.test(pedido) && `${pedido}-01` <= mesAtual ? `${pedido}-01` : padrao;
-  const base = `/pessoas/folha?mes=${mes.slice(0, 7)}`;
+  const base = `/pessoas/folha?mes=${mes.slice(0, 7)}${aba === "colaboradores" ? "" : `&aba=${aba}`}`;
 
   const supabase = await supabaseServidor();
   // Parcelas de retirada da folha deste mês: as que vencem até o fim do mês seguinte (dia 7) e ainda estão abertas,
@@ -108,10 +115,10 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
       <Suspense><AvisoDaUrl /></Suspense>
 
       <div className="fx-navegador" style={{ marginBottom: 18 }}>
-        <Link className="fx-seta" href={`/pessoas/folha?mes=${somarMes(mes, -1).slice(0, 7)}`} aria-label="Mês anterior"><Icone nome="esquerda" /></Link>
+        <Link className="fx-seta" href={`/pessoas/folha?mes=${somarMes(mes, -1).slice(0, 7)}${aba === "colaboradores" ? "" : `&aba=${aba}`}`} aria-label="Mês anterior"><Icone nome="esquerda" /></Link>
         <span className="dia">{nomeMes(mes).charAt(0).toUpperCase() + nomeMes(mes).slice(1)} de {mes.slice(0, 4)}</span>
         {seguinte <= mesAtual
-          ? <Link className="fx-seta" href={`/pessoas/folha?mes=${seguinte.slice(0, 7)}`} aria-label="Mês seguinte"><Icone nome="direita" /></Link>
+          ? <Link className="fx-seta" href={`/pessoas/folha?mes=${seguinte.slice(0, 7)}${aba === "colaboradores" ? "" : `&aba=${aba}`}`} aria-label="Mês seguinte"><Icone nome="direita" /></Link>
           : <span className="fx-seta" aria-disabled="true"><Icone nome="direita" /></span>}
         {folha && <span className="selo ok"><i />VT de {dataBR(folha.vt_inicio)} a {dataBR(folha.vt_fim)}</span>}
       </div>
@@ -124,6 +131,10 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
         </section>
       ) : (
         <>
+          <nav className="abas abas-app" aria-label="Partes da folha" style={{ marginBottom: 16 }}>
+            {ABAS.map((a) => <Link key={a.id} href={`/pessoas/folha?mes=${mes.slice(0, 7)}${a.id === "colaboradores" ? "" : `&aba=${a.id}`}`} className={aba === a.id ? "ativa" : undefined} scroll={false}>{a.rotulo}</Link>)}
+          </nav>
+          {aba === "colaboradores" && (<>
           {!equipeFluxo.length && <p className="aviso alerta"><Icone nome="alerta" />Ainda não tem vendas da equipe no fluxo de {nomeMes(mes)}. Lance a Equipe no fluxo financeiro ou ajuste o valor vendido de cada vendedora.</p>}
           {semComissao.length > 0 && <p className="aviso alerta"><Icone nome="alerta" />Na Equipe do fluxo, sem comissão na folha: {semComissao.map((e) => `${e.nome} (${reais(e.valor)})`).join(", ")}.</p>}
 
@@ -161,6 +172,9 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
             ) : <p className="painel-corpo mini">Nenhuma vendedora com comissão. Marque em Regras da equipe.</p>}
           </section>
 
+          </>)}
+
+          {aba === "gerente" && (gerentes.length ? (<>
           {gerentes.map((l) => {
             const metas = [...(l.regra.metas ?? [])].sort((a, b) => a.a_partir - b.a_partir);
             const { atual, proxima } = metaAlcancada(metas, l.realizado);
@@ -196,7 +210,9 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
               </section>
             );
           })}
+          </>) : <section className="painel"><p className="painel-corpo mini">Ninguém com regra de gerente. Em Regras da equipe, escolha o tipo “Gerente” para a pessoa.</p></section>)}
 
+          {aba === "corte" && (cortes.length ? (<>
           {cortes.map((l) => (
             <section key={l.pessoa.id} className="painel" style={{ marginBottom: 16 }} id={`corte-${l.pessoa.id}`}>
               <div className="painel-topo">
@@ -238,6 +254,9 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
               ) : <p className="painel-corpo mini">Nenhum dia de corte lançado em {nomeMes(mes)}.</p>}
             </section>
           ))}
+          </>) : <section className="painel"><p className="painel-corpo mini">Ninguém com regra de diária. Em Regras da equipe, escolha o tipo “Diária” para a pessoa.</p></section>)}
+
+          {aba === "colaboradores" && (<>
 
           <section className="painel">
             <div className="painel-topo"><div><h2>Vale-transporte e ajuda de custo</h2><p>Período de {dataBR(folha.vt_inicio)} a {dataBR(folha.vt_fim)}{folha.feriados?.length ? ` · feriados: ${folha.feriados.map((d) => dataBR(d).slice(0, 5)).join(", ")}` : ""}</p></div></div>
@@ -311,6 +330,7 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
               </div>
             ) : <p className="painel-corpo mini">Nenhuma parcela de retirada para esta folha.</p>}
           </section>
+          </>)}
         </>
       )}
 
