@@ -191,7 +191,7 @@ export default async function Lote({ params, searchParams }: { params: Promise<{
       {podeEditar && (
         <Suspense>
           <JanelaLateral param="acao" valor="pendencia" titulo={lote.pendente ? "Resolver pendência" : "Segurar o lote"}
-            subtitulo={lote.pendente ? "Chegou o que faltava ou decidiu liberar assim mesmo?" : "Faltou peça da facção? O lote fica marcado como pendente até você resolver."}>
+            subtitulo={lote.pendente ? "Chegou o que faltava ou decidiu liberar assim mesmo?" : "Faltou peça da facção ou a peça precisa ficar com você (ex.: esperando o conjunto)? O lote fica pendente e não vai para a loja até você resolver."}>
             <FormAcao acao={salvarPendencia}>
               <input type="hidden" name="id" value={lote.id} />
               <input type="hidden" name="pendente" value={lote.pendente ? "0" : "1"} />
@@ -204,8 +204,8 @@ export default async function Lote({ params, searchParams }: { params: Promise<{
                   </>
                 ) : (
                   <div className="campo">
-                    <label htmlFor="pendencia">O que faltou</label>
-                    <textarea id="pendencia" name="pendencia" rows={4} defaultValue={lote.pendencia ?? ""} placeholder="Ex.: faltaram 3 P pretas; a facção manda sexta" required />
+                    <label htmlFor="pendencia">Por que segurar</label>
+                    <textarea id="pendencia" name="pendencia" rows={4} defaultValue={lote.pendencia ?? ""} placeholder="Ex.: esperando a blusa do conjunto; faltaram 3 P pretas" required />
                   </div>
                 )}
               </div>

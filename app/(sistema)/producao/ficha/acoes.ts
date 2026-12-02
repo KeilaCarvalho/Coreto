@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { lerValor } from "@/lib/formatos";
 import type { EstadoAcao } from "@/components/form-acao";
+import { moverPorEntrega } from "@/lib/producao-etapa";
 
 const CAMINHO = "/producao/ficha";
 const dia = /^\d{4}-\d{2}-\d{2}$/;
@@ -60,4 +61,53 @@ export async function excluirExtra(dados: FormData) {
   const sb = await supabaseServidor();
   await sb.from("producao_ficha_extras").delete().eq("id", id);
   revalidatePath(CAMINHO);
+}
+
+const msg = (m: string) => (m.includes("row-level security") ? "Seu perfil não pode mexer na ficha." : m.replace(/^.*?ERROR:\s*/, ""));
+type Linha = { cor: string; q: Record<string, number> };
+
+/** A produção lança o que a facção entregou de uma OP. Vai para a conferência na Chegada da facção. */
+export async function lancarProducao(p: { op: string; data: string; grade: Linha[]; valor: number | null }): Promise<{ ok: true } | { ok: false; erro: string }> {
+  if (!uuid.test(p.op)) return { ok: false, erro: "Escolha a OP." };
+  if (!dia.test(p.data)) return { ok: false, erro: "Data inválida." };
+  const grade = (Array.isArray(p.grade) ? p.grade : []).map((l) => ({
+    cor: String(l.cor ?? "").trim().slice(0, 60),
+    q: Object.fromEntries(Object.entries(l.q ?? {}).filter(([t, v]) => /^[\w-]{1,6}$/.test(t) && Number.isInteger(v) && v > 0 && v < 100000)),
+  })).filter((l) => l.cor && Object.keys(l.q).length);
+  if (!grade.length) return { ok: false, erro: "Digite quantas peças chegaram." };
+  if (p.valor != null && !(p.valor >= 0 && p.valor < 100000)) return { ok: false, erro: "Valor por peça inválido." };
+  const sb = await supabaseServidor();
+  const { error } = await sb.rpc("producao_lancar", { p_op: p.op, p_data: p.data, p_grade: grade, p_valor: p.valor });
+  if (error) return { ok: false, erro: msg(error.message) };
+  await moverPorEntrega(sb, p.op, true);
+  revalidatePath(CAMINHO);
+  revalidatePath("/producao/quadro");
+  revalidatePath("/producao/recebimentos");
+  return { ok: true };
+}
+
+/** Desfaz um lançamento que ainda não foi conferido. */
+export async function desfazerLancamento(dados: FormData) {
+  const id = txt(dados, "id");
+  if (!uuid.test(id)) return;
+  const sb = await supabaseServidor();
+  const { data: l } = await sb.from("producao_lancamentos").select("op_id").eq("id", id).maybeSingle();
+  const { error } = await sb.rpc("producao_desfazer_lancamento", { p_id: id });
+  if (!error && l) await moverPorEntrega(sb, l.op_id, false);
+  revalidatePath(CAMINHO);
+  revalidatePath("/producao/quadro");
+  revalidatePath("/producao/recebimentos");
+}
+
+/** Valor por peça de um lançamento (também grava na OP). */
+export async function salvarValorLancamento(_: EstadoAcao, dados: FormData): Promise<EstadoAcao> {
+  const id = txt(dados, "id");
+  if (!uuid.test(id)) return { erro: "Lançamento inválido." };
+  const valor = txt(dados, "valor") ? lerValor(dados.get("valor")) : null;
+  if (valor != null && (valor < 0 || valor > 100000)) return { erro: "Valor inválido." };
+  const sb = await supabaseServidor();
+  const { error } = await sb.rpc("producao_valor_lancamento", { p_id: id, p_valor: valor });
+  if (error) return { erro: msg(error.message) };
+  revalidatePath(CAMINHO);
+  return { ok: "Valor salvo." };
 }

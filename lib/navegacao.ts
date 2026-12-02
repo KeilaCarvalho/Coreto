@@ -19,7 +19,7 @@ export const MENU: GrupoMenu[] = [
   { rotulo: "Produção", itens: [
     { rotulo: "Chegada da facção", href: "/producao/recebimentos", modulo: "faccao", icone: "entrada" },
     { rotulo: "Quadro de produção", href: "/producao/quadro", modulo: "producao", icone: "quadro" },
-    { rotulo: "Ficha da semana", href: "/producao/ficha", modulo: "faccao", icone: "ficha" },
+    { rotulo: "Ficha da semana", href: "/producao/ficha", modulo: "producao", icone: "ficha" },
   ] },
   { rotulo: "Estoque", itens: [
     { rotulo: "Saldos", href: "/estoque/saldos", modulo: "estoque", icone: "saldos" },

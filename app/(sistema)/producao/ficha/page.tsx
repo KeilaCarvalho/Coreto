@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { exigir } from "@/lib/sessao";
+import { redirect } from "next/navigation";
+import { lerSessao } from "@/lib/sessao";
+import { LancarProducao, type OpParaLancar } from "@/components/producao/lancar-producao";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { Cabecalho, Vazio } from "@/components/cabecalho";
 import { Icone } from "@/components/icone";
@@ -7,11 +9,14 @@ import { BotaoEnviar, FormAcao } from "@/components/form-acao";
 import { BotaoImprimir } from "@/components/botao-imprimir";
 import { Kpi } from "@/components/painel";
 import { reais } from "@/lib/formatos";
-import { excluirExtra, lancarExtra, salvarGerencia, salvarValorOp } from "./acoes";
+import { desfazerLancamento, excluirExtra, lancarExtra, salvarGerencia, salvarValorLancamento } from "./acoes";
 
 export const metadata = { title: "Ficha da semana" };
 
-type Linha = { op_id: string | null; numero: number | null; modelo: string; faccao: string | null; valor_unitario: number | null; recebimento_id: string; cor: string | null; tamanho: string; quantidade: number };
+type GradeL = { cor: string; q: Record<string, number> };
+type Lanc = { id: string; op_id: string; data: string; grade: GradeL[]; pecas: number; valor_unitario: number | null; faccao: string | null; conferido_em: string | null; recebimento_id: string | null;
+  producao_ops: { numero: number | null; titulo: string; faccao: string | null } | null };
+type OpAberta = { id: string; numero: number | null; titulo: string; faccao: string | null; valor_unitario: number | null; tamanhos: string[] | null; grade: GradeL[] | null; entregue: GradeL[] | null };
 type Extra = { id: number; descricao: string; faccao: string | null; pecas: number | null; valor_unitario: number | null; total: number };
 
 const ORDEM = ["PP", "P", "M", "G", "GG", "XG", "U", "UN", "34", "36", "38", "40", "42", "44", "46", "48"];
@@ -30,19 +35,39 @@ function segunda(s: string) {
 const somaDias = (s: string, k: number) => { const d = new Date(`${s}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + k); return iso(d); };
 
 export default async function FichaSemana({ searchParams }: { searchParams: Promise<{ semana?: string }> }) {
-  const sessao = await exigir("faccao");
-  const podeEditar = sessao.pode("faccao", "criar");
+  const sessao = await lerSessao();
+  if (!sessao) redirect("/entrar");
+  if (!sessao.pessoa?.acesso_ativo) redirect("/aguardando");
+  if (!sessao.pode("producao", "ver") && !sessao.pode("faccao", "ver")) redirect("/?aviso=sem-permissao");
+  const podeEditar = sessao.pode("faccao", "criar") || sessao.pode("producao", "criar");
   const { semana: pedida } = await searchParams;
   const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
   const ini = segunda(/^\d{4}-\d{2}-\d{2}$/.test(pedida ?? "") ? pedida! : hoje);
   const fim = somaDias(ini, 6);
   const sb = await supabaseServidor();
-  const [{ data: linhasR }, { data: fichaR }, { data: extrasR }] = await Promise.all([
-    sb.rpc("producao_ficha_semana", { p_inicio: ini }),
+  const [{ data: lancR }, { data: fichaR }, { data: extrasR }, { data: opsR }, { data: abertosR }] = await Promise.all([
+    sb.from("producao_lancamentos").select("id, op_id, data, grade, pecas, valor_unitario, faccao, conferido_em, recebimento_id, producao_ops(numero, titulo, faccao)").eq("semana", ini).order("data").order("lancado_em"),
     sb.from("producao_fichas").select("gerencia_valor, observacao").eq("semana", ini).maybeSingle(),
     sb.from("producao_ficha_extras").select("id, descricao, faccao, pecas, valor_unitario, total").eq("semana", ini).order("id"),
+    podeEditar ? sb.from("producao_ops").select("id, numero, titulo, faccao, valor_unitario, tamanhos, grade, entregue").is("arquivado_em", null).is("conferida_em", null).not("grade", "is", null).order("numero") : Promise.resolve({ data: [] }),
+    podeEditar ? sb.from("producao_lancamentos").select("op_id").is("conferido_em", null) : Promise.resolve({ data: [] }),
   ]);
-  const linhas = ((linhasR ?? []) as Linha[]).map((l) => ({ ...l, quantidade: n(l.quantidade), valor_unitario: l.valor_unitario == null ? null : n(l.valor_unitario) }));
+  const lancs = ((lancR ?? []) as unknown as Lanc[]).map((l) => ({ ...l, valor_unitario: l.valor_unitario == null ? null : n(l.valor_unitario) }));
+  // Uma linha por cor e tamanho, para montar a tabela como a ficha de papel.
+  const linhas = lancs.flatMap((l) => (l.grade ?? []).flatMap((g) => Object.entries(g.q ?? {}).map(([tamanho, q]) => ({ l, cor: g.cor, tamanho, quantidade: n(q) }))));
+
+  // OPs que ainda têm corte na facção (e não têm lançamento esperando conferência)
+  const comAberto = new Set(((abertosR ?? []) as { op_id: string }[]).map((x) => x.op_id));
+  const opsLancar: OpParaLancar[] = ((opsR ?? []) as OpAberta[]).filter((o) => !comAberto.has(o.id)).map((o) => {
+    const tirar = new Map<string, Record<string, number>>();
+    for (const e of o.entregue ?? []) tirar.set(e.cor.trim().toLowerCase(), e.q);
+    const falta = (o.grade ?? []).map((g) => {
+      const ja = tirar.get(g.cor.trim().toLowerCase()) ?? {};
+      return { cor: g.cor, q: Object.fromEntries(Object.entries(g.q).map(([t, v]) => [t, Math.max(0, n(v) - n(ja[t]))]).filter(([, v]) => Number(v) > 0)) };
+    }).filter((g) => Object.keys(g.q).length);
+    const tams = o.tamanhos?.length ? o.tamanhos : [...new Set(falta.flatMap((g) => Object.keys(g.q)))].sort((a, b) => ordemTam(a) - ordemTam(b));
+    return { id: o.id, numero: o.numero, titulo: o.titulo, faccao: o.faccao, valor: o.valor_unitario == null ? null : n(o.valor_unitario), tamanhos: tams, falta };
+  }).filter((o) => o.falta.length);
   const extras = ((extrasR ?? []) as Extra[]).map((e) => ({ ...e, total: n(e.total), valor_unitario: e.valor_unitario == null ? null : n(e.valor_unitario) }));
   const ficha = fichaR as { gerencia_valor: number; observacao: string | null } | null;
   const gerencia = ficha ? n(ficha.gerencia_valor) : 560;
@@ -50,15 +75,15 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
   // Tamanhos que aparecem na semana (colunas da tabela)
   const tamanhos = [...new Set(linhas.map((l) => l.tamanho))].sort((a, b) => ordemTam(a) - ordemTam(b) || a.localeCompare(b));
 
-  // OP → cor → tamanho
-  type Grupo = { chave: string; op_id: string | null; numero: number | null; modelo: string; faccao: string | null; valor: number | null; cores: Map<string, Record<string, number>> };
+  // Lançamento (OP) → cor → tamanho
+  type Grupo = { chave: string; op_id: string | null; numero: number | null; modelo: string; faccao: string | null; valor: number | null; conferido: boolean; data: string; cores: Map<string, Record<string, number>> };
   const grupos = new Map<string, Grupo>();
-  for (const l of linhas) {
-    const chave = l.op_id ?? `r-${l.recebimento_id}`;
-    const g = grupos.get(chave) ?? { chave, op_id: l.op_id, numero: l.numero, modelo: l.modelo, faccao: l.faccao, valor: l.valor_unitario, cores: new Map() };
-    const c = g.cores.get(l.cor ?? "—") ?? {};
-    c[l.tamanho] = (c[l.tamanho] ?? 0) + l.quantidade;
-    g.cores.set(l.cor ?? "—", c);
+  for (const x of linhas) {
+    const chave = x.l.id;
+    const g = grupos.get(chave) ?? { chave, op_id: x.l.op_id, numero: x.l.producao_ops?.numero ?? null, modelo: x.l.producao_ops?.titulo ?? "—", faccao: x.l.faccao ?? x.l.producao_ops?.faccao ?? null, valor: x.l.valor_unitario, conferido: !!x.l.conferido_em, data: x.l.data, cores: new Map() };
+    const c = g.cores.get(x.cor || "—") ?? {};
+    c[x.tamanho] = (c[x.tamanho] ?? 0) + x.quantidade;
+    g.cores.set(x.cor || "—", c);
     grupos.set(chave, g);
   }
   const lista = [...grupos.values()];
@@ -70,6 +95,7 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
   for (const g of lista) if (g.valor != null) somar(g.faccao, pecasDe(g) * g.valor);
   for (const e of extras) somar(e.faccao, e.total);
   const semValor = lista.filter((g) => g.valor == null);
+  const aConferir = lista.filter((g) => !g.conferido);
   const totalPecas = lista.reduce((t, g) => t + pecasDe(g), 0) + extras.reduce((t, e) => t + (e.pecas ?? 0), 0);
   const totalFaccoes = [...pag.values()].reduce((t, v) => t + v, 0);
   const totalPagar = totalFaccoes + gerencia;
@@ -87,19 +113,21 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
       </div>
 
       <div className="kpis">
-        <Kpi titulo="Peças que chegaram" valor={String(totalPecas)} nota={`${lista.length} ${lista.length === 1 ? "OP" : "OPs"}${extras.length ? ` + ${extras.length} avulsas` : ""}`} />
+        <Kpi titulo="Peças lançadas" valor={String(totalPecas)} nota={aConferir.length ? `${aConferir.length} ${aConferir.length === 1 ? "OP espera" : "OPs esperam"} conferência` : `${lista.length} ${lista.length === 1 ? "OP" : "OPs"} · tudo conferido`} />
         <Kpi titulo="Facções" valor={reais(totalFaccoes)} nota={semValor.length ? `${semValor.length} OP sem valor por peça` : "todas com valor"} />
         <Kpi titulo="Gerência (semanal)" valor={reais(gerencia)} nota="valor fixo da semana" />
         <Kpi titulo="Total a pagar" valor={reais(totalPagar)} nota="facções + gerência" destaque />
       </div>
 
+      {podeEditar && <LancarProducao ops={opsLancar} hoje={hoje} />}
+
       <section className="painel fs-ficha">
-        <div className="painel-topo"><div><h2>Produção de facção</h2><p>O que foi conferido na Chegada da facção nesta semana, por OP e cor.</p></div></div>
+        <div className="painel-topo"><div><h2>Produção de facção</h2><p>O que a produção lançou nesta semana, por OP e cor. A facção recebe pelo lançado.</p></div></div>
         {lista.length || extras.length ? (
           <div className="tabela-rolagem">
             <table className="tabela fs-tabela">
               <thead>
-                <tr><th>OP</th><th>Modelo</th><th>Cor</th>{tamanhos.map((t) => <th key={t} className="num">{t}</th>)}<th className="num">Peças</th><th className="num">R$ unid</th><th className="num">R$ total</th><th>Facção</th></tr>
+                <tr><th>OP</th><th>Modelo</th><th>Cor</th>{tamanhos.map((t) => <th key={t} className="num">{t}</th>)}<th className="num">Peças</th><th className="num">R$ unid</th><th className="num">R$ total</th><th>Facção</th><th className="fs-sem-imprimir">Conferência</th></tr>
               </thead>
               <tbody>
                 {lista.map((g) => {
@@ -108,16 +136,16 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
                     const pc = Object.values(q).reduce((x, y) => x + y, 0);
                     return (
                       <tr key={`${g.chave}-${cor}`} className={i === cores.length - 1 ? "fs-fim-op" : undefined}>
-                        {i === 0 && <td rowSpan={cores.length} className="fs-op">{g.numero ?? "—"}</td>}
+                        {i === 0 && <td rowSpan={cores.length} className="fs-op">{g.numero ?? "—"}<small className="fs-dia">{dm(g.data)}</small></td>}
                         {i === 0 && <td rowSpan={cores.length} className="fs-modelo">{g.modelo}</td>}
                         <td>{cor}</td>
                         {tamanhos.map((t) => <td key={t} className="num">{q[t] || "—"}</td>)}
                         <td className="num"><b>{pc}</b></td>
                         {i === 0 && (
                           <td rowSpan={cores.length} className="num fs-valor">
-                            {podeEditar && g.op_id ? (
-                              <FormAcao acao={salvarValorOp} className="fs-valor-form">
-                                <input type="hidden" name="op_id" value={g.op_id} />
+                            {podeEditar ? (
+                              <FormAcao acao={salvarValorLancamento} className="fs-valor-form">
+                                <input type="hidden" name="id" value={g.chave} />
                                 <input name="valor" inputMode="decimal" defaultValue={campo(g.valor)} placeholder="0,00" aria-label={`Valor por peça da OP ${g.numero ?? ""}`} className={g.valor == null ? "falta" : undefined} />
                                 <BotaoEnviar className="botao-link" enviando="…">ok</BotaoEnviar>
                               </FormAcao>
@@ -126,6 +154,14 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
                         )}
                         <td className="num">{g.valor != null ? reais(pc * g.valor) : "—"}</td>
                         {i === 0 && <td rowSpan={cores.length}>{g.faccao ?? "—"}</td>}
+                        {i === 0 && (
+                          <td rowSpan={cores.length} className="fs-sem-imprimir fs-status">
+                            {g.conferido ? <span className="etiqueta ok">Conferido</span> : <>
+                              <span className="etiqueta alerta">Aguardando</span>
+                              {podeEditar && <form action={desfazerLancamento}><input type="hidden" name="id" value={g.chave} /><button type="submit" className="botao-link perigo">Desfazer</button></form>}
+                            </>}
+                          </td>
+                        )}
                       </tr>
                     );
                   });
@@ -137,7 +173,7 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
                     <td className="num"><b>{e.pecas ?? "—"}</b></td>
                     <td className="num">{e.valor_unitario != null ? reais(e.valor_unitario) : "—"}</td>
                     <td className="num">{reais(e.total)}</td>
-                    <td>
+                    <td colSpan={2}>
                       <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>{e.faccao ?? "—"}
                         {podeEditar && <form action={excluirExtra} className="fs-sem-imprimir"><input type="hidden" name="id" value={e.id} /><button type="submit" className="fx-tirar" aria-label={`Excluir ${e.descricao}`}><Icone nome="fechar" tamanho={14} /></button></form>}
                       </span>
@@ -146,14 +182,14 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
                 ))}
               </tbody>
               <tfoot>
-                <tr><td colSpan={3 + tamanhos.length}>Total</td><td className="num">{totalPecas}</td><td /><td className="num">{reais(totalFaccoes)}</td><td /></tr>
+                <tr><td colSpan={3 + tamanhos.length}>Total</td><td className="num">{totalPecas}</td><td /><td className="num">{reais(totalFaccoes)}</td><td colSpan={2} /></tr>
               </tfoot>
             </table>
           </div>
         ) : (
-          <Vazio titulo="Nada chegou nesta semana" texto="Quando você conferir uma OP na Chegada da facção, ela aparece aqui com as peças e o valor." />
+          <Vazio titulo="Nada lançado nesta semana" texto="Use “Lançar produção” para registrar o que a facção entregou de cada OP." />
         )}
-        {semValor.length > 0 && <p className="painel-corpo mini fs-sem-imprimir"><Icone nome="alerta" tamanho={14} /> Falta o valor por peça de {semValor.map((g) => `OP ${g.numero ?? g.modelo}`).join(", ")}. Digite na coluna R$ unid (ou na própria OP, no quadro).</p>}
+        {semValor.length > 0 && <p className="painel-corpo mini fs-sem-imprimir"><Icone nome="alerta" tamanho={14} /> Falta o valor por peça de {semValor.map((g) => `OP ${g.numero ?? g.modelo}`).join(", ")}. Digite na coluna R$ unid.</p>}
 
         {podeEditar && (
           <FormAcao acao={lancarExtra} limparAoSalvar className="fs-extra-form fs-sem-imprimir">

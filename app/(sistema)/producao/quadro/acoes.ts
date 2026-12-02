@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { supabaseServidor } from "@/lib/supabase/server";
+import { moverPorEntrega } from "@/lib/producao-etapa";
 
 type Resposta = { ok: true; id?: string } | { ok: false; erro: string };
 const msg = (m: string) => (m.includes("row-level security") ? "Seu perfil não pode mexer no quadro." : m.replace(/^.*?ERROR:\s*/, ""));
@@ -82,25 +83,24 @@ export async function marcarPronta(id: string, entrega: unknown): Promise<Respos
     valor = lido.data;
   }
   const sb = await supabaseServidor();
-  const { data: op } = await sb.from("producao_ops").select("coluna_id").eq("id", id).maybeSingle();
-  const { error } = await sb.from("producao_ops").update({ entrega: valor, pronta_em: valor ? new Date().toISOString() : null, atualizado_em: new Date().toISOString() })
-    .eq("id", id).is("conferida_em", null);
-  if (error) return { ok: false, erro: msg(error.message) };
-  // Pronta: a OP vai para a etapa final (Entrada de estoque), onde espera a conferência.
-  // Desfez o aviso: volta para a etapa de onde veio.
-  const { data: final } = await sb.from("producao_colunas").select("id").eq("final", true).order("ordem").limit(1).maybeSingle();
-  if (op && final) {
-    let destino: string | null = null;
-    if (valor && op.coluna_id !== final.id) destino = final.id;
-    if (!valor && op.coluna_id === final.id) {
-      const { data: h } = await sb.from("producao_historico").select("de").eq("op_id", id).eq("para", final.id).order("em", { ascending: false }).limit(1).maybeSingle();
-      destino = h?.de ?? null;
-    }
-    if (destino) {
-      const { data: ult } = await sb.from("producao_ops").select("ordem").eq("coluna_id", destino).is("arquivado_em", null).order("ordem", { ascending: false }).limit(1).maybeSingle();
-      await sb.rpc("mover_op", { p_op: id, p_coluna: destino, p_ordem: Number(ult?.ordem ?? 0) + 1000 });
+  // Pronta = lançamento da entrega (vai para a Ficha da semana e para a conferência na Chegada da facção).
+  if (valor) {
+    // Corrigindo um aviso que ainda não foi conferido: troca o lançamento.
+    const { data: antes } = await sb.from("producao_lancamentos").select("id").eq("op_id", id).is("conferido_em", null).maybeSingle();
+    if (antes) await sb.rpc("producao_desfazer_lancamento", { p_id: antes.id });
+    const { error } = await sb.rpc("producao_lancar", { p_op: id, p_data: null, p_grade: valor, p_valor: null });
+    if (error) return { ok: false, erro: msg(error.message) };
+  } else {
+    const { data: aberto } = await sb.from("producao_lancamentos").select("id").eq("op_id", id).is("conferido_em", null).maybeSingle();
+    if (aberto) {
+      const { error } = await sb.rpc("producao_desfazer_lancamento", { p_id: aberto.id });
+      if (error) return { ok: false, erro: msg(error.message) };
+    } else {
+      await sb.from("producao_ops").update({ entrega: null, pronta_em: null, atualizado_em: new Date().toISOString() }).eq("id", id).is("conferida_em", null);
     }
   }
+  await moverPorEntrega(sb, id, !!valor);
+  revalidatePath("/producao/ficha");
   revalidatePath("/producao/quadro");
   revalidatePath("/producao/recebimentos");
   return { ok: true };
