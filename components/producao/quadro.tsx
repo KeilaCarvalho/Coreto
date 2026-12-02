@@ -14,6 +14,7 @@ export type Op = {
   prazo: string | null; etiqueta: string | null; observacao: string | null; coluna_id: string; ordem: number; movido_em: string; criado_em: string;
   data_corte: string | null; cortador: string | null; composicao: string | null; matriz: string | null;
   tamanhos: string[]; grade: LinhaGradeOp[]; entrega: LinhaGradeOp[] | null; pronta_em: string | null; conferida_em: string | null;
+  entregue?: LinhaGradeOp[] | null;
 };
 export type Pendencia = { id: string; op_id: string | null; modelo: string; cor: string; tamanho: string; quantidade: number; criado_em: string; numero: number | null };
 
@@ -29,6 +30,15 @@ const VISTAS: { id: Vista; nome: string; icone: "quadro" | "ficha" | "calendario
   { id: "cronograma", nome: "Cronograma", icone: "relogio" },
   { id: "painel", nome: "Painel", icone: "diagonal" },
 ];
+/** O que ainda falta entregar do corte (grade − o que já foi conferido nas entregas picadas). */
+function restante(grade: LinhaGradeOp[], entregue: LinhaGradeOp[] | null | undefined): LinhaGradeOp[] {
+  const ja = new Map((entregue ?? []).map((l) => [l.cor.trim().toLowerCase(), l.q]));
+  return grade.map((l) => {
+    const q = ja.get(l.cor.trim().toLowerCase()) ?? {};
+    return { cor: l.cor, q: Object.fromEntries(Object.entries(l.q).map(([t, v]) => [t, Math.max(0, (Number(v) || 0) - (Number(q[t]) || 0))]).filter(([, v]) => Number(v) > 0)) };
+  }).filter((l) => Object.keys(l.q).length);
+}
+
 const FALHOU = "Não salvou: o sistema foi atualizado enquanto a página estava aberta. Recarregue a página e tente de novo.";
 const lerLocal = (k: string) => { try { return window.localStorage.getItem(k); } catch { return null; } };
 const gravarLocal = (k: string, v: string) => { try { window.localStorage.setItem(k, v); } catch { /* sem armazenamento */ } };
@@ -376,6 +386,7 @@ export function Quadro({ colunas: colunasIniciais, ops: inicial, pendencias, pod
                       <div className="qd-cartao-info">
                         {o.tecido && <span className="qd-chip">{o.tecido}</span>}
                         {(totalGradeOp(o.grade, o.tamanhos) || o.quantidade) ? <span className="qd-chip">{totalGradeOp(o.grade, o.tamanhos) || o.quantidade} pç</span> : null}
+                        {!o.conferida_em && totalGradeOp(o.entregue, o.tamanhos) > 0 && <span className="qd-chip pronta" title="Entrega picada: o que já chegou e foi conferido">{totalGradeOp(o.entregue, o.tamanhos)} de {totalGradeOp(o.grade, o.tamanhos)} entregues</span>}
                         {o.conferida_em ? <span className="qd-chip ok"><Icone nome="certo" tamanho={12} />Conferida</span>
                           : o.pronta_em ? <span className="qd-chip pronta"><Icone nome="certo" tamanho={12} />Pronta p/ entregar</span> : null}
                         {o.faccao && <span className="qd-chip leve"><Icone nome="costura" tamanho={12} />{o.faccao}</span>}
@@ -444,7 +455,7 @@ function JanelaOp({ rascunho, colunas, podeEditar, podeMover, podeArquivar, fech
 }) {
   const [r, setR] = useState(rascunho);
   const [modoPronta, setModoPronta] = useState(false);
-  const [entrega, setEntrega] = useState<LinhaGradeOp[]>(() => (rascunho.entrega ?? rascunho.grade ?? []).map((l) => ({ cor: l.cor, q: { ...l.q } })));
+  const [entrega, setEntrega] = useState<LinhaGradeOp[]>(() => (rascunho.entrega ?? restante(rascunho.grade ?? [], rascunho.entregue)).map((l) => ({ cor: l.cor, q: { ...l.q } })));
   const totalCorte = totalGradeOp(r.grade, r.tamanhos);
   const [erro, setErro] = useState<string | null>(null);
   const salvando = false;
@@ -517,6 +528,7 @@ function JanelaOp({ rascunho, colunas, podeEditar, podeMover, podeArquivar, fech
           ) : modoPronta ? (
             <div className="qd-pronta-form">
               <strong>Quantas peças estão prontas para entregar?</strong>
+              {totalGradeOp(r.entregue, r.tamanhos) > 0 && <span className="mini" style={{ display: "block", marginTop: 4 }}>Já chegaram {totalGradeOp(r.entregue, r.tamanhos)} de {totalCorte} peças. A grade abaixo já mostra só o que falta.</span>}
               <p>Já vem preenchido com o corte. Ajuste o que estiver diferente.</p>
               <GradeOp linhas={entrega} tamanhos={r.tamanhos} aoMudar={setEntrega} referencia={r.grade} />
               <div className="qd-pronta-botoes">

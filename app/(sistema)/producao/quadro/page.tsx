@@ -9,7 +9,7 @@ export default async function PaginaQuadro() {
   const sb = await supabaseServidor();
   const [colunasR, opsR, pendR] = await Promise.all([
     sb.from("producao_colunas").select("id, nome, ordem, cor, final").order("ordem"),
-    sb.from("producao_ops").select("id, numero, titulo, tecido, faccao, quantidade, prazo, etiqueta, observacao, coluna_id, ordem, movido_em, criado_em, data_corte, cortador, composicao, matriz, tamanhos, grade, entrega, pronta_em, conferida_em")
+    sb.from("producao_ops").select("id, numero, titulo, tecido, faccao, quantidade, prazo, etiqueta, observacao, coluna_id, ordem, movido_em, criado_em, data_corte, cortador, composicao, matriz, tamanhos, grade, entrega, pronta_em, conferida_em, entregue")
       .is("arquivado_em", null).order("ordem").limit(2000),
     sb.from("producao_pendencias").select("id, op_id, modelo, cor, tamanho, quantidade, criado_em, producao_ops(numero)").is("resolvido_em", null).order("criado_em"),
   ]);
