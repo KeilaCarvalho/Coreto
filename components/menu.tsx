@@ -39,7 +39,7 @@ export function Estrutura({ grupos, tarefas, nome, email, sair, pendencias, chil
     return novo;
   });
   const fecharTodos = () => { setGruposAbertos([]); try { localStorage.setItem("coreto-menu-abertos", "[]"); } catch { /* ok */ } };
-  const ICONE_GRUPO: Record<string, NomeIcone> = { Produto: "catalogo", "Produção": "quadro", Estoque: "saldos", Vendas: "caixa", "Gestão": "financeiro", "Configurações": "acessos" };
+  const ICONE_GRUPO: Record<string, NomeIcone> = { Produto: "catalogo", "Produção": "quadro", Estoque: "saldos", Vendas: "caixa", Financeiro: "financeiro", "Gestão": "equipe", "Configurações": "acessos" };
   const iniciais = nome.split(/\s+/).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
   const atual = (href: string) => (caminho === href || caminho.startsWith(href + "/") ? "page" : undefined);
   // Celular: barra de abas embaixo (como app de iPhone). Início + 3 telas mais usadas que a pessoa pode ver + "Mais".
