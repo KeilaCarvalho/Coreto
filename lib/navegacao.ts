@@ -19,7 +19,6 @@ export const MENU: GrupoMenu[] = [
   { rotulo: "Produção", itens: [
     { rotulo: "Chegada da facção", href: "/producao/recebimentos", modulo: "faccao", icone: "entrada" },
     { rotulo: "Quadro de produção", href: "/producao/quadro", modulo: "producao", icone: "quadro" },
-    { rotulo: "Facções e corte", href: "/em-breve/faccoes", modulo: "faccao", icone: "faccao", fase: "F2" },
   ] },
   { rotulo: "Estoque", itens: [
     { rotulo: "Saldos", href: "/estoque/saldos", modulo: "estoque", icone: "saldos" },
@@ -29,7 +28,6 @@ export const MENU: GrupoMenu[] = [
     { rotulo: "Caixa", href: "/comercial/caixa", modulo: "comercial", icone: "caixa" },
     { rotulo: "Vendas", href: "/comercial/vendas", modulo: "comercial", acao: "aprovar", icone: "quadro" },
     { rotulo: "Clientes", href: "/comercial/clientes", modulo: "comercial", icone: "clientes" },
-    { rotulo: "Importar relatórios", href: "/comercial/relatorios", modulo: "relatorios", icone: "arquivo" },
     { rotulo: "Peças para fotos", href: "/marketing", modulo: "marketing", icone: "fotos" },
   ] },
   { rotulo: "Financeiro", itens: [

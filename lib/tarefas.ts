@@ -39,7 +39,6 @@ export const ATALHOS = [
   { valor: "/produto/precificacao", rotulo: "Precificação" },
   { valor: "/produto/insumos", rotulo: "Notas e insumos" },
   { valor: "/produto/catalogo", rotulo: "Catálogo" },
-  { valor: "/comercial/relatorios", rotulo: "Importar relatórios" },
   { valor: "/comercial/clientes", rotulo: "Clientes" },
   { valor: "/comercial/vendas", rotulo: "Vendas" },
   { valor: "/estoque/saldos", rotulo: "Saldos do estoque" },

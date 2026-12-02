@@ -51,15 +51,14 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
   });
   const disponiveis = [...new Set([...mensais.map((m) => m.mes), ...[...(mesesC ?? []), ...(mesesP ?? []), ...(mesesI ?? []), ...(mesesV ?? [])].map((x) => String(x.mes).slice(0, 7))])].sort();
   const mes = pedido && disponiveis.includes(pedido) ? pedido : disponiveis[disponiveis.length - 1];
-  const podeImportar = sessao.pode("relatorios");
 
   if (!mes) {
     return (
       <>
         <Cabecalho titulo="Vendas" descricao="Vendas, comissões e produtos mais vendidos, a partir dos relatórios do sistema de vendas da loja." />
         <section className="painel">
-          <Vazio titulo="Nenhum relatório de vendas ainda" texto="Importe os PDFs do sistema de vendas (resumo do ano, comissão, curva ABC e vendas por dia) para ver os números aqui.">
-            {podeImportar && <Link className="botao" href="/comercial/relatorios"><Icone nome="arquivo" />Importar relatórios</Link>}
+          <Vazio titulo="Nenhuma venda ainda" texto="Os números chegam sozinhos do HeraDash, de hora em hora.">
+            
           </Vazio>
         </section>
       </>
@@ -156,7 +155,7 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
       <Cabecalho
         titulo="Vendas"
         descricao={temHera ? `Números de ${mesExtenso(mes)}, puxados do HeraDash.` : `Números de ${mesExtenso(mes)}, dos relatórios do sistema de vendas da loja.`}
-        acoes={podeImportar && <Link className="botao leve" href="/comercial/relatorios"><Icone nome="arquivo" />Importar relatórios</Link>}
+        
       />
       {(temHera || sinc) && <FaixaHera quando={haQuanto(atualizadoHera ?? sinc?.fim)} erro={sinc && sinc.ok === false ? sinc.erro : null} />}
       <nav className="abas" aria-label="Mês" style={{ marginBottom: 16, flexWrap: "wrap" }}>
