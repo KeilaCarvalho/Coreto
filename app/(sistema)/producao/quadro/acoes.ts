@@ -81,9 +81,25 @@ export async function marcarPronta(id: string, entrega: unknown): Promise<Respos
     valor = lido.data;
   }
   const sb = await supabaseServidor();
+  const { data: op } = await sb.from("producao_ops").select("coluna_id").eq("id", id).maybeSingle();
   const { error } = await sb.from("producao_ops").update({ entrega: valor, pronta_em: valor ? new Date().toISOString() : null, atualizado_em: new Date().toISOString() })
     .eq("id", id).is("conferida_em", null);
   if (error) return { ok: false, erro: msg(error.message) };
+  // Pronta: a OP vai para a etapa final (Entrada de estoque), onde espera a conferência.
+  // Desfez o aviso: volta para a etapa de onde veio.
+  const { data: final } = await sb.from("producao_colunas").select("id").eq("final", true).order("ordem").limit(1).maybeSingle();
+  if (op && final) {
+    let destino: string | null = null;
+    if (valor && op.coluna_id !== final.id) destino = final.id;
+    if (!valor && op.coluna_id === final.id) {
+      const { data: h } = await sb.from("producao_historico").select("de").eq("op_id", id).eq("para", final.id).order("em", { ascending: false }).limit(1).maybeSingle();
+      destino = h?.de ?? null;
+    }
+    if (destino) {
+      const { data: ult } = await sb.from("producao_ops").select("ordem").eq("coluna_id", destino).is("arquivado_em", null).order("ordem", { ascending: false }).limit(1).maybeSingle();
+      await sb.rpc("mover_op", { p_op: id, p_coluna: destino, p_ordem: Number(ult?.ordem ?? 0) + 1000 });
+    }
+  }
   revalidatePath("/producao/quadro");
   revalidatePath("/producao/recebimentos");
   return { ok: true };

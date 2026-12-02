@@ -437,9 +437,10 @@ export function Quadro({ colunas: colunasIniciais, ops: inicial, pendencias, pod
           aoArquivar={(id) => setOps((l) => l.filter((x) => x.id !== id))}
           aoPronta={(id, entrega) => {
             const antes = ops;
-            setOps((l) => l.map((x) => (x.id === id ? { ...x, entrega, pronta_em: entrega ? new Date().toISOString() : null } : x)));
+            const final = colunas.find((c) => c.final)?.id;
+            setOps((l) => l.map((x) => (x.id === id ? { ...x, entrega, pronta_em: entrega ? new Date().toISOString() : null, ...(entrega && final ? { coluna_id: final, movido_em: new Date().toISOString() } : {}) } : x)));
             setAberto(null);
-            setAviso(entrega ? "Avisado: pronta para entregar" : "Aviso de pronta desfeito");
+            setAviso(entrega ? "Avisado: foi para Entrada de estoque, esperando a conferência" : "Aviso de pronta desfeito");
             marcarPronta(id, entrega).then((res) => { if (!res.ok) { setOps(antes); setErro(res.erro); } }).catch(() => { setOps(antes); setErro(FALHOU); });
           }}
         />
