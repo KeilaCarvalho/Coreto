@@ -101,14 +101,21 @@ export async function salvarObservacao(_: EstadoAcao, dados: FormData): Promise<
 export async function conferirOp(dados: {
   op: string; produto: string; data: string; observacao: string; segurar: boolean;
   itens: { variante_id: string; quantidade: number }[];
+  novos?: { cor: string; tamanho: string; quantidade: number }[];
   faltas: { cor: string; tamanho: string; quantidade: number; variante_id: string | null }[];
 }): Promise<{ ok: true; id: string } | { ok: false; erro: string }> {
   if (!uuid.test(dados.op) || !uuid.test(dados.produto)) return { ok: false, erro: "Escolha o modelo do catálogo." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dados.data)) return { ok: false, erro: "Data inválida." };
   const itens = dados.itens.filter((i) => uuid.test(i.variante_id) && Number.isInteger(i.quantidade) && i.quantidade > 0);
+  const supabase = await supabaseServidor();
+  // Cor ou tamanho que o modelo ainda não tem: cria no catálogo e entra no estoque junto.
+  for (const n of (dados.novos ?? []).filter((x) => Number.isInteger(x.quantidade) && x.quantidade > 0 && x.cor.trim() && x.tamanho.trim())) {
+    const { data: vid, error: e } = await supabase.rpc("garantir_variante", { p_produto: dados.produto, p_cor: n.cor.slice(0, 60), p_tamanho: n.tamanho.slice(0, 6) });
+    if (e) return { ok: false, erro: mensagemBanco(e.message) };
+    itens.push({ variante_id: vid as string, quantidade: n.quantidade });
+  }
   if (!itens.length) return { ok: false, erro: "Nenhuma peça chegou? Digite as quantidades que chegaram." };
   const faltas = dados.faltas.filter((f) => f.quantidade > 0).map((f) => ({ ...f, cor: f.cor.slice(0, 60), tamanho: f.tamanho.slice(0, 6), variante_id: f.variante_id && uuid.test(f.variante_id) ? f.variante_id : null }));
-  const supabase = await supabaseServidor();
   const { data: id, error } = await supabase.rpc("conferir_op", {
     p_op: dados.op, p_produto: dados.produto, p_data: dados.data, p_observacao: dados.observacao.slice(0, 300) || null,
     p_itens: itens, p_faltas: faltas, p_segurar: dados.segurar,

@@ -9,6 +9,7 @@ import type { LinhaGradeOp } from "@/components/producao/grade-op";
 type CorProduto = { id: string; nome: string; hex: string | null };
 type Variante = { id: string; cor_id: string; tamanho: string };
 
+const NOVA = "__nova"; // cor que o modelo ainda não tem: é criada na conferência
 const normal = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
 
 /** Conferência: o que a produção disse que ia entregar × o que chegou. A diferença vira pendência. */
@@ -25,7 +26,7 @@ export function ConferirOp({ op, produto, hoje }: {
   const [segurar, setSegurar] = useState(false);
   const [mapa, setMapa] = useState<string[]>(() =>
     op.entrega.map((l) => produto.cores.find((c) => normal(c.nome) === normal(l.cor))?.id
-      ?? produto.cores.find((c) => normal(c.nome).startsWith(normal(l.cor)) || normal(l.cor).startsWith(normal(c.nome)))?.id ?? ""));
+      ?? produto.cores.find((c) => normal(c.nome).startsWith(normal(l.cor)) || normal(l.cor).startsWith(normal(c.nome)))?.id ?? NOVA));
   const [chegou, setChegou] = useState<Record<string, string>>(() =>
     Object.fromEntries(op.entrega.flatMap((l, i) => op.tamanhos.filter((t) => l.q[t]).map((t) => [`${i}|${t}`, String(l.q[t])]))));
 
@@ -35,6 +36,7 @@ export function ConferirOp({ op, produto, hoje }: {
 
   const calculo = useMemo(() => {
     const itens: { variante_id: string; quantidade: number }[] = [];
+    const novos: { cor: string; tamanho: string; quantidade: number }[] = [];
     const faltas: { cor: string; tamanho: string; quantidade: number; variante_id: string | null }[] = [];
     const problemas: string[] = [];
     op.entrega.forEach((l, i) => {
@@ -42,14 +44,15 @@ export function ConferirOp({ op, produto, hoje }: {
         const veio = qtd(i, t), disse = Number(l.q[t]) || 0;
         const variante = produto.variantes.find((v) => v.cor_id === mapa[i] && v.tamanho === t);
         if (veio > 0) {
-          if (!mapa[i]) problemas.push(`Escolha a cor do catálogo para "${l.cor}".`);
-          else if (!variante) problemas.push(`O modelo não tem o tamanho ${t} na cor ${produto.cores.find((c) => c.id === mapa[i])?.nome ?? l.cor}. Edite o modelo no catálogo.`);
+          // Cor nova ou tamanho que o modelo ainda não tem: o sistema cria na hora.
+          if (mapa[i] === NOVA || !mapa[i]) novos.push({ cor: l.cor, tamanho: t, quantidade: veio });
+          else if (!variante) novos.push({ cor: produto.cores.find((c) => c.id === mapa[i])?.nome ?? l.cor, tamanho: t, quantidade: veio });
           else itens.push({ variante_id: variante.id, quantidade: veio });
         }
         if (disse > veio) faltas.push({ cor: l.cor, tamanho: t, quantidade: disse - veio, variante_id: variante?.id ?? null });
       }
     });
-    return { itens, faltas, problemas: [...new Set(problemas)] };
+    return { itens, novos, faltas, problemas: [...new Set(problemas)] };
   }, [op, produto, mapa, chegou]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const faltou = calculo.faltas.reduce((t, f) => t + f.quantidade, 0);
@@ -58,7 +61,7 @@ export function ConferirOp({ op, produto, hoje }: {
     setErro(null);
     if (calculo.problemas.length) { setErro(calculo.problemas[0]); return; }
     iniciar(async () => {
-      const r = await conferirOp({ op: op.id, produto: produto.id, data, observacao, segurar: faltou > 0 && segurar, itens: calculo.itens, faltas: calculo.faltas });
+      const r = await conferirOp({ op: op.id, produto: produto.id, data, observacao, segurar: faltou > 0 && segurar, itens: calculo.itens, novos: calculo.novos, faltas: calculo.faltas });
       if (!r.ok) { setErro(r.erro); return; }
       router.push(`/producao/recebimentos/${r.id}?registrado=1`);
     });
@@ -67,7 +70,7 @@ export function ConferirOp({ op, produto, hoje }: {
   return (
     <div className="conf">
       <section className="painel">
-        <div className="painel-topo"><div><h2>Conferência · {produto.nome}</h2><p>Em cada tamanho já vem o que a produção disse que ia entregar. Troque pelo que chegou de verdade.</p></div></div>
+        <div className="painel-topo"><div><h2>Conferência · {produto.nome}</h2><p>Em cada tamanho já vem o que a produção disse que ia entregar. Troque pelo que chegou de verdade. Cor que o modelo ainda não tem é criada sozinha.</p></div></div>
         <div className="tabela-rolagem conf-rolagem">
           <table className="conf-tabela">
             <thead>
@@ -81,9 +84,9 @@ export function ConferirOp({ op, produto, hoje }: {
                     <td className="conf-cor">
                       <b><i className="amostra" style={{ background: doCatalogo?.hex ?? "#fff" }} />{l.cor}</b>
                       {(!doCatalogo || normal(doCatalogo.nome) !== normal(l.cor)) && (
-                        <select value={mapa[i]} onChange={(e) => setMapa((m) => m.map((x, j) => (j === i ? e.target.value : x)))} className={mapa[i] ? "" : "falta-cor"} aria-label={`Cor do catálogo para ${l.cor}`}>
-                          <option value="">Qual cor do catálogo?</option>
-                          {produto.cores.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                        <select value={mapa[i]} onChange={(e) => setMapa((m) => m.map((x, j) => (j === i ? e.target.value : x)))} aria-label={`Cor no estoque para ${l.cor}`}>
+                          <option value={NOVA}>Cor nova no modelo: {l.cor}</option>
+                          {produto.cores.map((c) => <option key={c.id} value={c.id}>É a mesma que {c.nome}</option>)}
                         </select>
                       )}
                     </td>
