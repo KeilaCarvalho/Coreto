@@ -2820,3 +2820,28 @@ body {
 @media (max-width: 640px) { .fg-cal-form { padding: 0 12px 14px; } .fg-cal { gap: 4px; } .fg-dia { padding: 6px 3px; border-radius: 10px; } .fg-dia b { font-size: 13px; } .fg-dia-pecas { font-size: 11px; height: 24px; } .fg-desc-2 { grid-template-columns: 1fr 1fr; } }
 /* segurar e arrastar no celular sem abrir menu de copiar */
 .qd-cartao[data-arrasta], .qd-coluna-topo.arrasta { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+/* ===== Ficha da semana (produção) ===== */
+.fs-semana { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+.fs-semana strong { font-size: 15px; }
+.fs-ficha { margin-bottom: 16px; }
+.fs-tabela td, .fs-tabela th { white-space: nowrap; }
+.fs-tabela .fs-op { font-weight: 700; vertical-align: top; }
+.fs-tabela .fs-modelo { font-weight: 600; vertical-align: top; white-space: normal; min-width: 140px; }
+.fs-tabela tr.fs-fim-op td { border-bottom: 2px solid var(--linha-forte); }
+.fs-tabela td[rowspan] { vertical-align: top; }
+.fs-valor-form { display: inline-flex; align-items: center; gap: 4px; }
+.fs-valor-form input { width: 74px; height: 30px; border: 1px solid var(--linha-forte); border-radius: 8px; text-align: right; font: inherit; padding: 0 6px; background: #fff; }
+.fs-valor-form input.falta { border-color: var(--alerta); background: #fff8eb; }
+.fs-extra-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) 80px 100px 100px auto; gap: 8px; align-items: end; padding: 12px 20px 18px; border-top: 1px dashed var(--linha); }
+.fs-baixo { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.fs-pag { padding: 0 20px 8px; }
+.fs-ger-form { display: grid; grid-template-columns: 170px minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 8px 20px 18px; }
+@media (max-width: 760px) { .fs-extra-form { grid-template-columns: 1fr 1fr; padding: 12px 14px 16px; } .fs-ger-form { grid-template-columns: 1fr; padding: 8px 14px 16px; } }
+@media print {
+  body * { visibility: hidden !important; }
+  .fs-ficha, .fs-ficha *, .fs-baixo, .fs-baixo *, .cabecalho, .cabecalho * { visibility: visible !important; }
+  .fs-sem-imprimir, .fs-valor-form button, .botao { display: none !important; }
+  .fs-valor-form input { border: 0; background: none; width: auto; }
+  .menu, .barra-movel, .topo-app { display: none !important; }
+}

@@ -15,6 +15,7 @@ export type Op = {
   data_corte: string | null; cortador: string | null; composicao: string | null; matriz: string | null;
   tamanhos: string[]; grade: LinhaGradeOp[]; entrega: LinhaGradeOp[] | null; pronta_em: string | null; conferida_em: string | null;
   entregue?: LinhaGradeOp[] | null;
+  valor_unitario?: number | null;
 };
 export type Pendencia = { id: string; op_id: string | null; modelo: string; cor: string; tamanho: string; quantidade: number; criado_em: string; numero: number | null };
 
@@ -563,7 +564,15 @@ function JanelaOp({ rascunho, colunas, podeEditar, podeMover, podeArquivar, fech
               <GradeOp linhas={r.grade} tamanhos={r.tamanhos} somenteLer={!podeEditar}
                 aoMudar={(g) => muda("grade", g)} aoMudarTamanhos={(t) => muda("tamanhos", t)} />
             </div>
-            <div className="campo"><label htmlFor="op-faccao">Facção</label><input id="op-faccao" value={r.faccao ?? ""} onChange={(e) => muda("faccao", texto(e.target.value))} placeholder="Para qual facção foi" /></div>
+            <div className="campos duas">
+              <div className="campo"><label htmlFor="op-faccao">Facção</label><input id="op-faccao" value={r.faccao ?? ""} onChange={(e) => muda("faccao", texto(e.target.value))} placeholder="Para qual facção foi" /></div>
+              <div className="campo">
+                <label htmlFor="op-valor">Valor por peça (facção)</label>
+                <input id="op-valor" inputMode="decimal" placeholder="0,00" defaultValue={r.valor_unitario != null ? String(r.valor_unitario).replace(".", ",") : ""}
+                  onChange={(e) => { const v = e.target.value.replace(/\./g, "").replace(",", "."); muda("valor_unitario", v.trim() === "" || Number.isNaN(Number(v)) ? null : Number(v)); }} />
+                {r.valor_unitario != null && (totalCorte || r.quantidade) ? <span className="ajuda">Total: {(Number(r.valor_unitario) * (totalCorte || r.quantidade || 0)).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} ({totalCorte || r.quantidade} peças)</span> : null}
+              </div>
+            </div>
             <div className="campos duas">
               <div className="campo"><label htmlFor="op-prazo">Prazo</label><input id="op-prazo" type="date" value={r.prazo ?? ""} onChange={(e) => muda("prazo", e.target.value || null)} /></div>
               <div className="campo">

@@ -29,6 +29,7 @@ const Op = z.object({
   matriz: z.string().trim().max(120).nullable().optional(),
   tamanhos: z.array(z.string().trim().min(1).max(6)).min(1).max(15).optional(),
   grade: Grade.optional(),
+  valor_unitario: z.number().min(0).max(100000).nullable().optional(),
 });
 
 /** Cria ou edita uma OP. Cartão novo entra no fim da coluna. */
