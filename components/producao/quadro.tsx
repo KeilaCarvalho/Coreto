@@ -342,7 +342,7 @@ export function Quadro({ colunas: colunasIniciais, ops: inicial, pendencias, pod
                         {(totalGradeOp(o.grade, o.tamanhos) || o.quantidade) ? <span className="qd-chip">{totalGradeOp(o.grade, o.tamanhos) || o.quantidade} pç</span> : null}
                         {o.conferida_em ? <span className="qd-chip ok"><Icone nome="certo" tamanho={12} />Conferida</span>
                           : o.pronta_em ? <span className="qd-chip pronta"><Icone nome="certo" tamanho={12} />Pronta p/ entregar</span> : null}
-                        {o.faccao && <span className="qd-chip leve"><Icone nome="faccao" tamanho={12} />{o.faccao}</span>}
+                        {o.faccao && <span className="qd-chip leve"><Icone nome="costura" tamanho={12} />{o.faccao}</span>}
                         {o.prazo && <span className={`qd-chip${atrasada ? " atraso" : " leve"}`}><Icone nome="calendario" tamanho={12} />{dataCurta(o.prazo)}</span>}
                         {o.observacao && <span className="qd-chip leve" title="Tem observação"><Icone nome="ficha" tamanho={12} /></span>}
                       </div>
@@ -498,7 +498,6 @@ function JanelaOp({ rascunho, colunas, podeEditar, podeMover, podeArquivar, fech
             </div>
             <div className="campo"><label htmlFor="op-titulo">Modelo</label><input id="op-titulo" ref={primeiro} value={r.titulo} onChange={(e) => muda("titulo", e.target.value)} placeholder="Ex.: Vestido Mabelle" required /></div>
             <div className="campos duas">
-              <div className="campo"><label htmlFor="op-cortador">Cortador</label><input id="op-cortador" value={r.cortador ?? ""} onChange={(e) => muda("cortador", texto(e.target.value))} placeholder="Ex.: Renato Borba" /></div>
               <div className="campo"><label htmlFor="op-matriz">Matriz do tecido</label><input id="op-matriz" value={r.matriz ?? ""} onChange={(e) => muda("matriz", texto(e.target.value))} placeholder="Ex.: 2 m por peça" /></div>
             </div>
             <div className="campos duas">

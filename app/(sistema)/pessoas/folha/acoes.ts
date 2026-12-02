@@ -191,3 +191,29 @@ export async function excluirDiaria(dados: FormData) {
   await supabase.from("folha_diarias").delete().eq("id", id);
   revalidatePath(CAMINHO);
 }
+
+/** Calendário do corte: grava os dias marcados (com a diária da regra) e tira os desmarcados. */
+export async function salvarDiarias(_: EstadoAcao, dados: FormData): Promise<EstadoAcao> {
+  const pessoa = texto(dados, "pessoa_id"), mes = texto(dados, "mes");
+  if (!uuid.test(pessoa) || !mesOk(mes)) return { erro: "Folha inválida." };
+  const supabase = await supabaseServidor();
+  const { data: regra } = await supabase.from("folha_regras").select("valor_diaria").eq("pessoa_id", pessoa).maybeSingle();
+  const valor = Number(regra?.valor_diaria ?? 0);
+  const fim = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  const marcados: { pessoa_id: string; data: string; pecas: number | null; valor: number }[] = [];
+  const desmarcados: string[] = [];
+  for (let d = 1; d <= Number(fim.slice(8, 10)); d++) {
+    const data = `${mes.slice(0, 8)}${String(d).padStart(2, "0")}`;
+    if (dados.get(`dia_${data}`) === "on") {
+      const p = texto(dados, `pecas_${data}`).replace(/\D/g, "");
+      marcados.push({ pessoa_id: pessoa, data, pecas: p ? Number(p) : null, valor });
+    } else desmarcados.push(data);
+  }
+  if (marcados.length) {
+    const { error } = await supabase.from("folha_diarias").upsert(marcados, { onConflict: "pessoa_id,data" });
+    if (error) return { erro: mensagem(error.message) };
+  }
+  if (desmarcados.length) await supabase.from("folha_diarias").delete().eq("pessoa_id", pessoa).in("data", desmarcados);
+  revalidatePath(CAMINHO);
+  return { ok: `${marcados.length} ${marcados.length === 1 ? "dia salvo" : "dias salvos"}.` };
+}

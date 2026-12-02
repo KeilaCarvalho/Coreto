@@ -2802,3 +2802,19 @@ body {
 .fg-descontar { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--linha); }
 .fg-desc-campos { display: grid; grid-template-columns: 150px minmax(0, 1fr) 100px auto; gap: 8px; align-items: end; }
 @media (max-width: 900px) { .fg-resumo { grid-template-columns: 1fr; padding: 4px 14px 14px; } .fg-desc-campos { grid-template-columns: 1fr 1fr; } }
+/* calendário do corte */
+.fg-cal-form { padding: 0 20px 16px; }
+.fg-cal-dica { margin: 0 0 10px; }
+.fg-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.fg-cal-sem { text-align: center; font-size: 11px; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
+.fg-dia { position: relative; display: grid; gap: 4px; padding: 8px 6px; border-radius: 12px; border: 1.5px solid var(--linha); background: var(--superficie); cursor: pointer; min-width: 0; transition: background .15s, border-color .15s; }
+.fg-dia > input[type="checkbox"] { position: absolute; opacity: 0; pointer-events: none; }
+.fg-dia b { font-size: 15px; text-align: center; }
+.fg-dia-pecas { width: 100%; min-width: 0; height: 26px; border: 1px solid var(--linha); border-radius: 8px; text-align: center; font: inherit; font-size: 12px; background: #fff; padding: 0 4px; }
+.fg-dia:has(input[type="checkbox"]:checked) { background: var(--marca); border-color: var(--marca); }
+.fg-dia:has(input[type="checkbox"]:checked) b { color: var(--tinta); }
+.fg-dia:has(input[type="checkbox"]:focus-visible) { outline: 2px solid var(--tinta); outline-offset: 2px; }
+.fg-dia.hoje { border-color: var(--tinta); }
+.fg-cal-rodape { display: flex; justify-content: flex-end; margin-top: 12px; }
+.fg-desc-2 { grid-template-columns: minmax(0, 1fr) 110px auto; }
+@media (max-width: 640px) { .fg-cal-form { padding: 0 12px 14px; } .fg-cal { gap: 4px; } .fg-dia { padding: 6px 3px; border-radius: 10px; } .fg-dia b { font-size: 13px; } .fg-dia-pecas { font-size: 11px; height: 24px; } .fg-desc-2 { grid-template-columns: 1fr 1fr; } }

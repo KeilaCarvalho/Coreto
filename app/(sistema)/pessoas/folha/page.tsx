@@ -13,7 +13,7 @@ import { CamposItem } from "@/components/folha/campos-item";
 import { calcularFolha, casarEquipe, metaAlcancada, type Diaria, feriadosDoPeriodo, periodoPadrao, dataBR, percentualBR, tipoItem, type Ajuste, type Folha, type Item, type LinhaFolha, type Pessoa, type Regra } from "@/lib/folha";
 import { lerLinhas } from "@/lib/fluxo";
 import { reais } from "@/lib/formatos";
-import { criarFolha, excluirDiaria, excluirItem, incluirPessoa, lancarDiaria, lancarItem, salvarAjuste, salvarPeriodo, salvarRegra } from "./acoes";
+import { criarFolha, excluirItem, incluirPessoa, lancarItem, salvarDiarias, salvarAjuste, salvarPeriodo, salvarRegra } from "./acoes";
 import { descontarParcela, mudarParcela } from "../retiradas/acoes";
 
 export const metadata = { title: "Folha" };
@@ -276,47 +276,90 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
           </>) : <section className="painel"><p className="painel-corpo mini">Ninguém com regra de gerente. Em Regras da equipe, escolha o tipo “Gerente” para a pessoa.</p></section>)}
 
           {aba === "corte" && (cortes.length ? (<>
-          {cortes.map((l) => (
-            <section key={l.pessoa.id} className="painel" style={{ marginBottom: 16 }} id={`corte-${l.pessoa.id}`}>
-              <div className="painel-topo">
-                <div><h2>{l.pessoa.nome} · corte</h2><p>Diárias de {nomeMes(mes)}: {l.diarias.length} {l.diarias.length === 1 ? "dia" : "dias"} × {reais(n(l.regra.valor_diaria))} · {l.pecas} peças cortadas</p></div>
-                <Link className="botao leve pequeno" href={`${base}&pessoa=${l.pessoa.id}`} scroll={false}>Abrir recibo</Link>
-              </div>
-              <div className="fg-cartoes">
-                <div><span>Dias trabalhados</span><strong>{l.diarias.length}</strong><small>{l.pecas} peças</small></div>
-                <div><span>Diárias</span><strong>{reais(l.comissao)}</strong><small>{l.diarias.length ? `média ${Math.round(l.pecas / Math.max(1, l.diarias.filter((d) => d.pecas).length))} peças/dia` : "nenhum dia lançado"}</small></div>
-                <div><span>Lançamentos</span><strong>{reais(l.itensComissao.reduce((t, i) => t + i.valor, 0) + l.fixo)}</strong><small>adiantamentos, descontos…</small></div>
-                <div className="fg-total"><span>A receber</span><strong>{reais(l.somaComissao)}</strong><small>diárias + lançamentos</small></div>
-              </div>
-              <FormAcao acao={lancarDiaria} limparAoSalvar className="fg-lancar">
-                <input type="hidden" name="pessoa_id" value={l.pessoa.id} />
-                <div className="campo"><label htmlFor={`d-data-${l.pessoa.id}`}>Dia</label><input id={`d-data-${l.pessoa.id}`} type="date" name="data" min={mes} max={fimMes} defaultValue={hoje >= mes && hoje <= fimMes ? hoje : mes} required /></div>
-                <div className="campo"><label htmlFor={`d-pecas-${l.pessoa.id}`}>Peças</label><input id={`d-pecas-${l.pessoa.id}`} name="pecas" inputMode="numeric" placeholder="80" /></div>
-                <div className="campo"><label htmlFor={`d-valor-${l.pessoa.id}`}>Valor</label><input id={`d-valor-${l.pessoa.id}`} name="valor" inputMode="decimal" defaultValue={campo(n(l.regra.valor_diaria))} required /></div>
-                <div className="campo"><label htmlFor={`d-obs-${l.pessoa.id}`}>Observação</label><input id={`d-obs-${l.pessoa.id}`} name="observacao" maxLength={200} placeholder="Ex.: meio período" /></div>
-                <BotaoEnviar className="botao pequeno">Lançar dia</BotaoEnviar>
-              </FormAcao>
-              {l.diarias.length > 0 ? (
-                <div className="tabela-rolagem">
-                  <table className="tabela">
-                    <thead><tr><th>Dia</th><th className="num">Peças</th><th>Observação</th><th className="num">Valor</th><th /></tr></thead>
-                    <tbody>
-                      {l.diarias.map((d) => (
-                        <tr key={d.id}>
-                          <td>{["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][new Date(`${d.data}T12:00:00Z`).getUTCDay()]}, {dataBR(d.data).slice(0, 5)}</td>
-                          <td className="num">{d.pecas ?? "—"}</td>
-                          <td className="mini">{d.observacao ?? ""}</td>
-                          <td className="num">{reais(d.valor)}</td>
-                          <td className="num"><form action={excluirDiaria}><input type="hidden" name="id" value={d.id} /><button type="submit" className="fx-tirar" aria-label={`Excluir o dia ${dataBR(d.data)}`}><Icone nome="fechar" tamanho={14} /></button></form></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                    <tfoot><tr><td>{l.diarias.length} dias</td><td className="num">{l.pecas}</td><td /><td className="num">{reais(l.comissao)}</td><td /></tr></tfoot>
-                  </table>
+          {cortes.map((l) => {
+            const diaria = n(l.regra.valor_diaria);
+            const adiant = l.itensComissao;
+            const totalAdiant = adiant.reduce((t, i) => t + i.valor, 0);
+            const porDia = new Map(l.diarias.map((d) => [d.data, d]));
+            const nDias = Number(fimMes.slice(8, 10));
+            const vazios = new Date(`${mes}T12:00:00Z`).getUTCDay(); // domingo = 0
+            return (
+              <section key={l.pessoa.id} className="painel" style={{ marginBottom: 16 }} id={`corte-${l.pessoa.id}`}>
+                <div className="painel-topo">
+                  <div><h2>{l.pessoa.nome} · corte</h2><p>Diária fixa de {reais(diaria)} · {nomeMes(mes)}</p></div>
+                  <Link className="botao leve pequeno" href={`${base}&pessoa=${l.pessoa.id}`} scroll={false}>Abrir recibo</Link>
                 </div>
-              ) : <p className="painel-corpo mini">Nenhum dia de corte lançado em {nomeMes(mes)}.</p>}
-            </section>
-          ))}
+                <div className="fg-cartoes">
+                  <div><span>Dias trabalhados</span><strong>{l.diarias.length}</strong><small>{l.pecas ? `${l.pecas} peças cortadas` : "marque no calendário"}</small></div>
+                  <div><span>Diárias</span><strong>{reais(l.comissao)}</strong><small>{l.diarias.length} × {reais(diaria)}</small></div>
+                  <div><span>Adiantamentos</span><strong>{reais(totalAdiant)}</strong><small>{adiant.length ? `${adiant.length} no mês` : "nenhum"}</small></div>
+                  <div className="fg-total"><span>A receber</span><strong>{reais(l.somaComissao)}</strong><small>diárias − adiantamentos</small></div>
+                </div>
+
+                <FormAcao acao={salvarDiarias} className="fg-cal-form">
+                  <input type="hidden" name="pessoa_id" value={l.pessoa.id} />
+                  <input type="hidden" name="mes" value={mes} />
+                  <p className="mini fg-cal-dica">Toque nos dias que ele trabalhou. As peças cortadas são opcionais. Depois, <b>Salvar dias</b>.</p>
+                  <div className="fg-cal">
+                    {["dom", "seg", "ter", "qua", "qui", "sex", "sáb"].map((d) => <span key={d} className="fg-cal-sem">{d}</span>)}
+                    {Array.from({ length: vazios }, (_, i) => <span key={`v${i}`} />)}
+                    {Array.from({ length: nDias }, (_, i) => {
+                      const data = `${mes.slice(0, 8)}${String(i + 1).padStart(2, "0")}`;
+                      const d = porDia.get(data);
+                      return (
+                        <label key={data} className={`fg-dia${data === hoje ? " hoje" : ""}`}>
+                          <input type="checkbox" name={`dia_${data}`} defaultChecked={!!d} />
+                          <b>{i + 1}</b>
+                          <input className="fg-dia-pecas" name={`pecas_${data}`} inputMode="numeric" defaultValue={d?.pecas ?? ""} placeholder="peças" aria-label={`Peças em ${dataBR(data).slice(0, 5)}`} />
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <div className="fg-cal-rodape"><BotaoEnviar className="botao" enviando="Salvando…">Salvar dias</BotaoEnviar></div>
+                </FormAcao>
+
+                <div className="fg-resumo">
+                  <div className="fg-bloco">
+                    <h3>Adiantamentos de {nomeMes(mes)}</h3>
+                    {adiant.length ? (
+                      <ul className="fx-lista">
+                        {adiant.map((i) => (
+                          <li key={i.id}>
+                            <span>{tipoItem(i.tipo).rotulo}{i.descricao ? <span className="mini"> · {i.descricao}</span> : null}</span>
+                            <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                              <span className={`fx-valor${i.valor < 0 ? " atrasado" : ""}`}>{reais(i.valor)}</span>
+                              <form action={excluirItem}><input type="hidden" name="id" value={i.id} /><button type="submit" className="fx-tirar" aria-label="Excluir adiantamento"><Icone nome="fechar" tamanho={14} /></button></form>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : <p className="mini">Nenhum adiantamento.</p>}
+                    <div className="fg-descontar">
+                      <FormAcao acao={lancarItem} limparAoSalvar>
+                        <input type="hidden" name="mes" value={mes} />
+                        <input type="hidden" name="pessoa_id" value={l.pessoa.id} />
+                        <input type="hidden" name="parte" value="comissao" />
+                        <input type="hidden" name="tipo" value="adiantamento" />
+                        <div className="fg-desc-campos fg-desc-2">
+                          <div className="campo"><label htmlFor={`a-desc-${l.pessoa.id}`}>Quando / observação</label><input id={`a-desc-${l.pessoa.id}`} name="descricao" maxLength={200} placeholder="Ex.: pago dia 15" /></div>
+                          <div className="campo"><label htmlFor={`a-valor-${l.pessoa.id}`}>Valor</label><input id={`a-valor-${l.pessoa.id}`} name="valor" inputMode="decimal" placeholder="0,00" required /></div>
+                          <BotaoEnviar className="botao pequeno" enviando="Lançando…">Lançar adiantamento</BotaoEnviar>
+                        </div>
+                      </FormAcao>
+                    </div>
+                  </div>
+                  <div className="fg-bloco">
+                    <h3>Resumo · pago em {nomeMes(seguinte)}</h3>
+                    <ul className="fx-lista">
+                      <li><span>Diárias ({l.diarias.length} × {reais(diaria)})</span><span className="fx-valor">{reais(l.comissao)}</span></li>
+                      {totalAdiant !== 0 && <li><span>Adiantamentos</span><span className="fx-valor atrasado">{reais(totalAdiant)}</span></li>}
+                    </ul>
+                    <div className="fx-rodape" style={{ margin: "8px 0 0" }}><span>Total a receber</span><span>{reais(l.somaComissao)}</span></div>
+                  </div>
+                </div>
+              </section>
+            );
+          })}
           </>) : <section className="painel"><p className="painel-corpo mini">Ninguém com regra de diária. Em Regras da equipe, escolha o tipo “Diária” para a pessoa.</p></section>)}
 
           {aba === "colaboradores" && (<>
