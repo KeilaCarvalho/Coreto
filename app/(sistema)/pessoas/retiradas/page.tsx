@@ -5,7 +5,6 @@ import { supabaseServidor } from "@/lib/supabase/server";
 import { Cabecalho, Vazio } from "@/components/cabecalho";
 import { Icone } from "@/components/icone";
 import { Kpi } from "@/components/painel";
-import { LinhaClicavel } from "@/components/linha-clicavel";
 import { BotaoEnviar, FormAcao } from "@/components/form-acao";
 import { AvisoDaUrl, JanelaLateral } from "@/components/janela-lateral";
 import { FormRetirada } from "@/components/retiradas/form-retirada";
@@ -16,7 +15,7 @@ import { definirParcelas, excluirRetirada, mudarParcela } from "./acoes";
 export const metadata = { title: "Retiradas" };
 
 const hojeSP = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-const pct = (d: number | null) => (d == null ? "preço de custo" : `${Math.round(d * 100)}%`);
+const pct = (d: number | null) => (d == null ? "custo" : `${Math.round(d * 100)}%`);
 
 export default async function Retiradas({ searchParams }: { searchParams: Promise<{ ver?: string; retirada?: string; nova?: string }> }) {
   await exigir("pessoas", "aprovar");
@@ -74,26 +73,25 @@ export default async function Retiradas({ searchParams }: { searchParams: Promis
           </nav>
         </div>
         {lista.length ? (
-          <div className="tabela-rolagem">
-            <table className="tabela">
-              <thead><tr><th>Pessoa</th><th>Dia</th><th>Peças</th><th className="num">Total a pagar</th><th>Parcelas</th><th className="num">Em aberto</th></tr></thead>
-              <tbody>
-                {lista.map((r) => {
-                  const c = totalRetirada(r);
-                  const pagas = r.parcelas.filter((p) => p.situacao !== "aberta").length;
-                  return (
-                    <LinhaClicavel key={r.id} href={`/pessoas/retiradas?ver=${ver}&retirada=${r.id}`}>
-                      <td><Link className="linha-link" href={`/pessoas/retiradas?ver=${ver}&retirada=${r.id}`} scroll={false}>{nome(r.pessoa_id)}</Link></td>
-                      <td>{dataCurta(r.data)}</td>
-                      <td>{r.itens.length} {r.itens.length === 1 ? "peça" : "peças"}<div className="mini">{r.itens.slice(0, 2).map((i) => i.descricao).join(", ")}{r.itens.length > 2 ? "…" : ""}</div></td>
-                      <td className="num"><strong>{reais(c.total)}</strong>{c.abat > 0 && <div className="mini">−{reais(c.abat)} de abatimento</div>}</td>
-                      <td>{r.parcelas.length ? <>{pagas}/{r.parcelas.length} pagas<div className="mini">{r.parcelas.length}x de {reais(r.parcelas[0].valor)}</div></> : <span className="etiqueta alerta">A definir</span>}</td>
-                      <td className="num">{emAberto(r) > 0 ? <strong>{reais(emAberto(r))}</strong> : <span className="etiqueta ok">Quitada</span>}</td>
-                    </LinhaClicavel>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="rt-lista">
+            <div className="rt-cab" aria-hidden="true"><span>Pessoa</span><span>Original</span><span>Desc.</span><span>A pagar</span><span>Parcelas</span><span>Em aberto</span></div>
+            {lista.map((r) => {
+              const c = totalRetirada(r);
+              const original = r.itens.reduce((t, i) => t + Number(i.preco || 0), 0);
+              const desc = original > 0 ? Math.max(0, 1 - c.total / original) : 0;
+              const pagas = r.parcelas.filter((p) => p.situacao !== "aberta").length;
+              const aberto = emAberto(r);
+              return (
+                <Link key={r.id} className="rt-linha" href={`/pessoas/retiradas?ver=${ver}&retirada=${r.id}`} scroll={false}>
+                  <span className="rt-quem"><b>{nome(r.pessoa_id)}</b><small>{dataCurta(r.data)} · {r.itens.length} {r.itens.length === 1 ? "peça" : "peças"}</small></span>
+                  <span className="rt-num" data-r="Original">{reais(original)}</span>
+                  <span className="rt-num rt-pct" data-r="Desconto">{Math.round(desc * 100)}%</span>
+                  <span className="rt-num rt-pagar" data-r="A pagar"><b>{reais(c.total)}</b></span>
+                  <span className="rt-num" data-r="Parcelas">{r.parcelas.length ? `${pagas}/${r.parcelas.length} · ${reais(r.parcelas[0].valor)}` : <span className="etiqueta alerta">A definir</span>}</span>
+                  <span className="rt-num" data-r="Em aberto">{aberto > 0 ? <b>{reais(aberto)}</b> : <span className="etiqueta ok">Quitada</span>}</span>
+                </Link>
+              );
+            })}
           </div>
         ) : <Vazio titulo={ver === "todas" ? "Nenhuma retirada" : "Nada em aberto"} texto="Registre aqui as peças que a equipe leva da loja." />}
       </section>
@@ -110,8 +108,9 @@ export default async function Retiradas({ searchParams }: { searchParams: Promis
             <div className="bloco-janela">
               <h3>Peças</h3>
               <ul className="fx-lista">
+                <li className="rt-item rt-item-cab" aria-hidden="true"><span>Peça</span><span>Original</span><span>%</span><span>A pagar</span></li>
                 {aberta.itens.map((i) => (
-                  <li key={i.id}><span>{i.descricao}<div className="mini">{reais(i.preco)} · {pct(i.desconto)}</div></span><span className="fx-valor">{reais(i.liquido)}</span></li>
+                  <li key={i.id} className="rt-item"><span>{i.descricao}</span><span>{reais(i.preco)}</span><span>{pct(i.desconto)}</span><b>{reais(i.liquido)}</b></li>
                 ))}
                 {aberta.abatimentos.map((a, k) => <li key={`a${k}`}><span>{a.descricao}</span><span className="fx-valor atrasado">−{reais(a.valor)}</span></li>)}
                 {aberta.desconto_extra > 0 && <li><span>Desconto extra no total</span><span className="fx-valor">{Math.round(aberta.desconto_extra * 100)}%</span></li>}
