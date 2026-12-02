@@ -157,23 +157,34 @@ export function Quadro({ colunas: colunasIniciais, ops: inicial, pendencias, pod
 
   // Arrastar a etapa pelo topo (computador), como as listas do Trello.
   function comecarEtapa(e: React.PointerEvent<HTMLElement>, id: string) {
-    if (!podeEditar || e.button !== 0 || e.pointerType === "touch") return;
+    if (!podeEditar || e.button !== 0) return;
     if ((e.target as HTMLElement).closest("button, input, select, a")) return;
-    const x0 = e.clientX;
+    const x0 = e.clientX, y0 = e.clientY;
     let ativo = false;
+    const toque = e.pointerType !== "mouse";
+    let pronto = !toque;
+    const bloqueia = (ev: TouchEvent) => { if (ativo) ev.preventDefault(); };
+    const segura = toque ? window.setTimeout(() => { pronto = true; ativo = true; document.body.classList.add("qd-arrastando"); setArrastaEtapa({ id, para }); try { navigator.vibrate?.(12); } catch { /* sem vibração */ } }, 320) : 0;
+    if (toque) document.addEventListener("touchmove", bloqueia, { passive: false });
     let para = colunas.findIndex((c) => c.id === id);
     const rolagem = (e.currentTarget.closest(".qd-colunas") as HTMLElement | null);
     let rolar = 0;
     const timer = window.setInterval(() => { if (rolar && rolagem) rolagem.scrollLeft += rolar; }, 16);
     const mexe = (ev: PointerEvent) => {
-      if (!ativo) { if (Math.abs(ev.clientX - x0) < 8) return; ativo = true; document.body.classList.add("qd-arrastando"); }
+      if (!ativo) {
+        if (toque) { if (!pronto && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 10) fim(); return; }
+        if (Math.abs(ev.clientX - x0) < 8) return;
+        ativo = true; document.body.classList.add("qd-arrastando");
+      }
       if (rolagem) { const r = rolagem.getBoundingClientRect(); rolar = ev.clientX > r.right - 60 ? 14 : ev.clientX < r.left + 60 ? -14 : 0; }
       const secoes = [...(rolagem?.querySelectorAll<HTMLElement>("[data-coluna]") ?? [])];
       const k = secoes.findIndex((s) => { const r = s.getBoundingClientRect(); return ev.clientX < r.left + r.width / 2; });
       para = k < 0 ? secoes.length : k;
       setArrastaEtapa({ id, para });
     };
-    const fim = () => {
+    function fim() {
+      window.clearTimeout(segura);
+      document.removeEventListener("touchmove", bloqueia);
       window.removeEventListener("pointermove", mexe);
       window.removeEventListener("pointerup", fim);
       window.removeEventListener("pointercancel", fim);
@@ -188,39 +199,54 @@ export function Quadro({ colunas: colunasIniciais, ops: inicial, pendencias, pod
       ids.splice(de, 1);
       ids.splice(destino, 0, id);
       reordenarEtapas(ids);
-    };
+    }
     window.addEventListener("pointermove", mexe);
     window.addEventListener("pointerup", fim);
     window.addEventListener("pointercancel", fim);
   }
 
-  // Arrastar com o mouse (ou caneta): o cartão segue o ponteiro e mostra onde vai cair.
+  // Arrastar: no computador é direto; no celular, segure o cartão um instante. O cartão segue o dedo/ponteiro e mostra onde vai cair.
   const soltouAgora = useRef(false);
   const fantasma = useRef<HTMLElement | null>(null);
   function comecar(e: React.PointerEvent<HTMLElement>, o: Op) {
-    if (!podeEditar || e.button !== 0 || e.pointerType === "touch") return;
+    if (!podeEditar || e.button !== 0) return;
     const origem = e.currentTarget;
     const x0 = e.clientX, y0 = e.clientY;
     const caixa = origem.getBoundingClientRect();
     let ativo = false;
+    // No celular/tablet: segure o cartão um instante e arraste (rolar a tela continua normal).
+    const toque = e.pointerType !== "mouse";
+    let pronto = !toque, ultimo = { x: x0, y: y0 };
+    const bloqueia = (ev: TouchEvent) => { if (ativo) ev.preventDefault(); };
+    const segura = toque ? window.setTimeout(() => { pronto = true; ativar(); posicionar(ultimo.x, ultimo.y); try { navigator.vibrate?.(12); } catch { /* sem vibração */ } }, 320) : 0;
+    if (toque) document.addEventListener("touchmove", bloqueia, { passive: false });
+    function ativar() {
+      ativo = true;
+      setArrastando(o.id);
+      const f = origem.cloneNode(true) as HTMLElement;
+      f.classList.add("qd-fantasma");
+      f.style.width = `${caixa.width}px`;
+      document.body.appendChild(f);
+      fantasma.current = f;
+      document.body.classList.add("qd-arrastando");
+    }
+    function posicionar(x: number, y: number) {
+      const f = fantasma.current;
+      if (f) f.style.transform = `translate(${x - (x0 - caixa.left)}px, ${y - (y0 - caixa.top)}px) rotate(2deg)`;
+    }
     let destino: { coluna: string; antes: string | null } | null = null;
     const rolagem = origem.closest(".qd-colunas") as HTMLElement | null;
     let rolar = 0;
     const timer = window.setInterval(() => { if (rolar && rolagem) rolagem.scrollLeft += rolar; }, 16);
     const mexe = (ev: PointerEvent) => {
+      ultimo = { x: ev.clientX, y: ev.clientY };
       if (!ativo) {
-        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
-        ativo = true;
-        setArrastando(o.id);
-        const f = origem.cloneNode(true) as HTMLElement;
-        f.classList.add("qd-fantasma");
-        f.style.width = `${caixa.width}px`;
-        document.body.appendChild(f);
-        fantasma.current = f;
-        document.body.classList.add("qd-arrastando");
+        const andou = Math.hypot(ev.clientX - x0, ev.clientY - y0);
+        if (toque) { if (!pronto && andou > 10) fim(); return; } // mexeu antes de segurar: é rolagem
+        if (andou < 6) return;
+        ativar();
       }
-      const f = fantasma.current!;
-      f.style.transform = `translate(${ev.clientX - (x0 - caixa.left)}px, ${ev.clientY - (y0 - caixa.top)}px) rotate(2deg)`;
+      posicionar(ev.clientX, ev.clientY);
       if (rolagem) { const r = rolagem.getBoundingClientRect(); rolar = ev.clientX > r.right - 60 ? 14 : ev.clientX < r.left + 60 ? -14 : 0; }
       const el = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
       const col = el?.closest<HTMLElement>("[data-coluna]");
@@ -230,7 +256,9 @@ export function Quadro({ colunas: colunasIniciais, ops: inicial, pendencias, pod
       destino = { coluna: col.dataset.coluna!, antes: depois?.dataset.op ?? null };
       setAlvo(destino);
     };
-    const fim = () => {
+    function fim() {
+      window.clearTimeout(segura);
+      document.removeEventListener("touchmove", bloqueia);
       window.removeEventListener("pointermove", mexe);
       window.removeEventListener("pointerup", fim);
       window.removeEventListener("pointercancel", fim);
@@ -243,7 +271,7 @@ export function Quadro({ colunas: colunasIniciais, ops: inicial, pendencias, pod
         if (destino) mover(o.id, destino.coluna, destino.antes);
       }
       setArrastando(null); setAlvo(null);
-    };
+    }
     window.addEventListener("pointermove", mexe);
     window.addEventListener("pointerup", fim);
     window.addEventListener("pointercancel", fim);

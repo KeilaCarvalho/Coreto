@@ -2818,3 +2818,5 @@ body {
 .fg-cal-rodape { display: flex; justify-content: flex-end; margin-top: 12px; }
 .fg-desc-2 { grid-template-columns: minmax(0, 1fr) 110px auto; }
 @media (max-width: 640px) { .fg-cal-form { padding: 0 12px 14px; } .fg-cal { gap: 4px; } .fg-dia { padding: 6px 3px; border-radius: 10px; } .fg-dia b { font-size: 13px; } .fg-dia-pecas { font-size: 11px; height: 24px; } .fg-desc-2 { grid-template-columns: 1fr 1fr; } }
+/* segurar e arrastar no celular sem abrir menu de copiar */
+.qd-cartao[data-arrasta], .qd-coluna-topo.arrasta { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
