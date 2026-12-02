@@ -8,6 +8,7 @@ import { Kpi } from "@/components/painel";
 import { BotaoEnviar, FormAcao } from "@/components/form-acao";
 import { AvisoDaUrl, JanelaLateral } from "@/components/janela-lateral";
 import { FormRetirada } from "@/components/retiradas/form-retirada";
+import { TipoPecaSelect } from "@/components/retiradas/tipo-peca";
 import { SITUACAO_PARCELA, TIPO_PECA, emAberto, proximoDia7, tipoDe, totalRetirada, type Retirada, type TipoPeca } from "@/lib/retiradas";
 import { dataCurta, reais } from "@/lib/formatos";
 import { definirParcelas, excluirRetirada, mudarParcela, mudarTipoPeca } from "./acoes";
@@ -107,40 +108,31 @@ export default async function Retiradas({ searchParams }: { searchParams: Promis
           <JanelaLateral param="retirada" valor={String(aberta.id)} titulo={`Retirada de ${nome(aberta.pessoa_id)}`} subtitulo={`${dataCurta(aberta.data)} · total ${reais(conta.total)}`} larga>
             <div className="bloco-janela">
               <h3>Peças</h3>
-              {(["descontar", "a_definir", "gratificacao"] as TipoPeca[]).map((t) => {
-                const grupo = aberta.itens.filter((i) => tipoDe(i) === t);
-                if (!grupo.length) return null;
-                return (
-                  <div key={t} className={`rt-grupo rt-grupo-${t}`}>
-                    <div className="rt-grupo-topo">
-                      <b>{TIPO_PECA[t].titulo}</b>
-                      <span>{grupo.length} {grupo.length === 1 ? "peça" : "peças"} · {reais(grupo.reduce((x, i) => x + i.liquido, 0))}</span>
-                    </div>
-                    {t === "a_definir" && (
-                      <div className="rt-grupo-acoes">
-                        <form action={mudarTipoPeca}><input type="hidden" name="retirada" value={aberta.id} /><input type="hidden" name="tipo" value="descontar" /><button className="botao leve pequeno" type="submit">Todas: descontar</button></form>
-                        <form action={mudarTipoPeca}><input type="hidden" name="retirada" value={aberta.id} /><input type="hidden" name="tipo" value="gratificacao" /><button className="botao leve pequeno" type="submit">Todas: gratificação</button></form>
-                      </div>
-                    )}
-                    <ul className="fx-lista">
-                      <li className="rt-item rt-item-cab" aria-hidden="true"><span>Peça</span><span>Original</span><span>%</span><span>A pagar</span></li>
-                      {grupo.map((i) => (
-                        <li key={i.id} className="rt-item">
-                          <span>{i.descricao}
-                            <span className="rt-tipos">
-                              {i.saida_hera && <small>Saída {i.saida_hera}</small>}
-                              {(["descontar", "gratificacao", "a_definir"] as TipoPeca[]).filter((o) => o !== t).map((o) => (
-                                <form key={o} action={mudarTipoPeca}><input type="hidden" name="item" value={i.id} /><input type="hidden" name="tipo" value={o} /><button className="botao-link" type="submit">→ {TIPO_PECA[o].rotulo.toLowerCase()}</button></form>
-                              ))}
-                            </span>
-                          </span>
-                          <span>{reais(i.preco)}</span><span>{pct(i.desconto)}</span><b>{reais(i.liquido)}</b>
-                        </li>
-                      ))}
-                    </ul>
+              <div className="rt-resumo-tipos">
+                {(["descontar", "a_definir", "gratificacao"] as TipoPeca[]).map((t) => {
+                  const g = aberta.itens.filter((i) => tipoDe(i) === t);
+                  return g.length ? <span key={t} className={`rt-tipo-${t}`}><b>{TIPO_PECA[t].rotulo}</b> {g.length} · {reais(g.reduce((x, i) => x + i.liquido, 0))}</span> : null;
+                })}
+              </div>
+              {conta.qtd.a_definir > 0 && (
+                <div className="rt-grupo-acoes">
+                  <form action={mudarTipoPeca}><input type="hidden" name="retirada" value={aberta.id} /><input type="hidden" name="tipo" value="descontar" /><button className="botao leve pequeno" type="submit">A definir → descontar</button></form>
+                  <form action={mudarTipoPeca}><input type="hidden" name="retirada" value={aberta.id} /><input type="hidden" name="tipo" value="gratificacao" /><button className="botao leve pequeno" type="submit">A definir → gratificação</button></form>
+                </div>
+              )}
+              <div className="rt-tab">
+                <div className="rt-tab-linha rt-tab-cab" aria-hidden="true"><span>Data</span><span>Peça</span><span>Valor</span><span>Tipo</span><span>%</span><span>Total</span></div>
+                {(["descontar", "a_definir", "gratificacao"] as TipoPeca[]).flatMap((t) => aberta.itens.filter((i) => tipoDe(i) === t)).map((i) => (
+                  <div key={i.id} className={`rt-tab-linha${tipoDe(i) === "descontar" ? "" : " apagada"}`}>
+                    <span className="rt-tab-data">{dataCurta(aberta.data).slice(0, 5)}</span>
+                    <span className="rt-tab-peca">{i.descricao}</span>
+                    <span className="rt-tab-n">{reais(i.preco)}</span>
+                    <span className="rt-tab-tipo"><TipoPecaSelect item={i.id!} tipo={tipoDe(i)} /></span>
+                    <span className="rt-tab-n">{pct(i.desconto)}</span>
+                    <b className="rt-tab-n">{reais(i.liquido)}</b>
                   </div>
-                );
-              })}
+                ))}
+              </div>
               <ul className="fx-lista">
                 {aberta.abatimentos.map((a, k) => <li key={`a${k}`}><span>{a.descricao}</span><span className="fx-valor atrasado">−{reais(a.valor)}</span></li>)}
                 {aberta.desconto_extra > 0 && <li><span>Desconto extra no total</span><span className="fx-valor">{Math.round(aberta.desconto_extra * 100)}%</span></li>}
