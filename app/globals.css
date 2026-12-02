@@ -2888,7 +2888,7 @@ body {
 .rt-resumo-tipos .rt-tipo-descontar { background: var(--verde-50); color: var(--verde-700); }
 .rt-resumo-tipos .rt-tipo-a_definir { background: var(--alerta-fundo); color: var(--alerta); }
 .rt-tab { display: flex; flex-direction: column; font-size: 13px; }
-.rt-tab-linha { display: grid; grid-template-columns: 40px minmax(0, 1fr) 76px 104px 40px 76px; gap: 6px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--linha); }
+.rt-tab-linha { display: grid; grid-template-columns: 38px minmax(0, 17rem) 82px 108px 38px 82px; column-gap: 12px; justify-content: start; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--linha); }
 .rt-tab-cab { font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--suave); }
 .rt-tab-cab span:nth-child(3), .rt-tab-cab span:nth-child(5), .rt-tab-cab span:nth-child(6) { text-align: right; }
 .rt-tab-linha.apagada { color: var(--suave); }
@@ -2899,10 +2899,14 @@ body {
 .rt-tipo { width: 100%; font: inherit; font-size: 12px; padding: 3px 4px; border-radius: 8px; border: 1px solid var(--linha); background: var(--superficie); color: inherit; }
 .rt-tipo-descontar { border-color: var(--verde-700); color: var(--verde-700); }
 .rt-tipo-a_definir { border-color: var(--alerta); color: var(--alerta); background: var(--alerta-fundo); }
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .rt-tab-cab { display: none; }
-  .rt-tab-linha { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "peca peca total" "data valor pct" "tipo tipo tipo"; row-gap: 3px; padding: 7px 0; }
-  .rt-tab-peca { grid-area: peca; } .rt-tab-linha > b { grid-area: total; }
-  .rt-tab-data { grid-area: data; } .rt-tab-linha > .rt-tab-n:nth-child(3) { grid-area: valor; } .rt-tab-linha > .rt-tab-n:nth-child(5) { grid-area: pct; }
-  .rt-tab-tipo { grid-area: tipo; max-width: 160px; }
+  .rt-tab-linha { grid-template-columns: auto auto auto minmax(0, 1fr) auto; grid-template-areas: "peca peca peca peca total" "data valor pct . tipo"; column-gap: 8px; row-gap: 4px; padding: 8px 0; }
+  .rt-tab-peca { grid-area: peca; font-weight: 500; }
+  .rt-tab-linha > b { grid-area: total; }
+  .rt-tab-data { grid-area: data; }
+  .rt-tab-linha > .rt-tab-n:nth-child(3) { grid-area: valor; font-size: 12px; color: var(--suave); }
+  .rt-tab-linha > .rt-tab-n:nth-child(5) { grid-area: pct; font-size: 12px; color: var(--suave); }
+  .rt-tab-tipo { grid-area: tipo; width: 118px; }
 }
+
