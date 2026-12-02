@@ -18,9 +18,9 @@ export const metadata = { title: "Retiradas" };
 const hojeSP = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 const pct = (d: number | null) => (d == null ? "custo" : `${Math.round(d * 100)}%`);
 
-export default async function Retiradas({ searchParams }: { searchParams: Promise<{ ver?: string; retirada?: string; nova?: string }> }) {
+export default async function Retiradas({ searchParams }: { searchParams: Promise<{ ver?: string; retirada?: string; nova?: string; pessoa?: string }> }) {
   await exigir("pessoas", "aprovar");
-  const { ver = "abertas", retirada: abrir } = await searchParams;
+  const { ver = "abertas", retirada: abrir, pessoa: filtro = "" } = await searchParams;
   const hoje = hojeSP();
   const supabase = await supabaseServidor();
   const [{ data: rR }, { data: pR }, { data: regR }] = await Promise.all([
@@ -38,7 +38,21 @@ export default async function Retiradas({ searchParams }: { searchParams: Promis
   const pessoas = (pR ?? []) as { id: string; nome: string }[];
   const nome = (id: string) => pessoas.find((p) => p.id === id)?.nome ?? "?";
   const descontoDe = new Map(((regR ?? []) as { pessoa_id: string; retirada_desconto: number }[]).map((r) => [r.pessoa_id, num(r.retirada_desconto)]));
-  const lista = ver === "todas" ? todas : todas.filter((r) => emAberto(r) > 0);
+  const daPessoa = filtro ? todas.filter((r) => r.pessoa_id === filtro) : todas;
+  const lista = ver === "todas" ? daPessoa : daPessoa.filter((r) => emAberto(r) > 0);
+  // Monta o link mantendo o filtro de pessoa e a aba.
+  const url = (o: { ver?: string; pessoa?: string; extra?: string }) => {
+    const q = new URLSearchParams({ ver: o.ver ?? ver });
+    const pe = o.pessoa ?? filtro;
+    if (pe) q.set("pessoa", pe);
+    return `/pessoas/retiradas?${q.toString()}${o.extra ? `&${o.extra}` : ""}`;
+  };
+  const comRetirada = [...new Set(todas.map((r) => r.pessoa_id))].map((id) => ({ id, nome: nome(id) })).sort((a, b) => a.nome.localeCompare(b.nome));
+  const resumoPessoa = filtro ? daPessoa.reduce((t, r) => {
+    const c = totalRetirada(r);
+    const soma = (tp: string) => r.itens.filter((i) => (i.tipo ?? "descontar") === tp).reduce((x, i) => x + i.liquido, 0);
+    return { pagar: t.pagar + c.total, aberto: t.aberto + emAberto(r), definir: t.definir + soma("a_definir"), nDefinir: t.nDefinir + c.qtd.a_definir, grat: t.grat + c.qtd.gratificacao };
+  }, { pagar: 0, aberto: 0, definir: 0, nDefinir: 0, grat: 0 }) : null;
   const totalAberto = todas.reduce((t, r) => t + emAberto(r), 0);
   // Próximo dia 7: o deste mês se ainda não passou, senão o do mês seguinte.
   const venceProx = hoje.slice(8, 10) <= "07" ? `${hoje.slice(0, 7)}-07` : proximoDia7(hoje);
@@ -54,7 +68,7 @@ export default async function Retiradas({ searchParams }: { searchParams: Promis
         descricao="Peças que a equipe leva da loja: desconto, prêmios abatidos e parcelas no dia 7. Na folha de cada mês você escolhe se desconta a parcela."
         acoes={<>
           <Link className="botao leve" href="/pessoas/folha"><Icone nome="folha" />Folha</Link>
-          <Link className="botao" href={`/pessoas/retiradas?ver=${ver}&nova=1`} scroll={false}><Icone nome="mais" />Nova retirada</Link>
+          <Link className="botao" href={url({ extra: "nova=1" })} scroll={false}><Icone nome="mais" />Nova retirada</Link>
         </>}
       />
       <Suspense><AvisoDaUrl /></Suspense>
@@ -69,10 +83,22 @@ export default async function Retiradas({ searchParams }: { searchParams: Promis
       <section className="painel">
         <div className="painel-topo">
           <nav className="abas" aria-label="Filtrar">
-            <Link href="/pessoas/retiradas?ver=abertas" className={ver !== "todas" ? "ativa" : undefined}>Em aberto</Link>
-            <Link href="/pessoas/retiradas?ver=todas" className={ver === "todas" ? "ativa" : undefined}>Todas</Link>
+            <Link href={url({ ver: "abertas" })} className={ver !== "todas" ? "ativa" : undefined}>Em aberto</Link>
+            <Link href={url({ ver: "todas" })} className={ver === "todas" ? "ativa" : undefined}>Todas</Link>
           </nav>
         </div>
+        <nav className="rt-pessoas" aria-label="Filtrar por colaborador">
+          <Link href={url({ pessoa: "" })} className={!filtro ? "ativa" : undefined}>Todas</Link>
+          {comRetirada.map((p) => <Link key={p.id} href={url({ pessoa: p.id })} className={filtro === p.id ? "ativa" : undefined}>{p.nome.split(" ")[0]}</Link>)}
+        </nav>
+        {resumoPessoa && (
+          <div className="rt-resumo-tipos rt-resumo-pessoa">
+            <span className="rt-tipo-descontar"><b>A pagar</b> {reais(resumoPessoa.pagar)}</span>
+            <span><b>Em aberto</b> {reais(resumoPessoa.aberto)}</span>
+            {resumoPessoa.nDefinir > 0 && <span className="rt-tipo-a_definir"><b>A definir</b> {resumoPessoa.nDefinir} peças · {reais(resumoPessoa.definir)}</span>}
+            {resumoPessoa.grat > 0 && <span><b>Gratificação</b> {resumoPessoa.grat} peças</span>}
+          </div>
+        )}
         {lista.length ? (
           <div className="rt-lista">
             <div className="rt-cab" aria-hidden="true"><span>Pessoa</span><span>Original</span><span>Desc.</span><span>A pagar</span><span>Parcelas</span><span>Em aberto</span></div>
@@ -83,7 +109,7 @@ export default async function Retiradas({ searchParams }: { searchParams: Promis
               const pagas = r.parcelas.filter((p) => p.situacao !== "aberta").length;
               const aberto = emAberto(r);
               return (
-                <Link key={r.id} className="rt-linha" href={`/pessoas/retiradas?ver=${ver}&retirada=${r.id}`} scroll={false}>
+                <Link key={r.id} className="rt-linha" href={url({ extra: `retirada=${r.id}` })} scroll={false}>
                   <span className="rt-quem"><b>{nome(r.pessoa_id)}</b><small>{dataCurta(r.data)} · {c.qtd.descontar} p/ descontar{c.qtd.gratificacao ? ` · ${c.qtd.gratificacao} gratif.` : ""}{c.qtd.a_definir ? <> · <span className="rt-definir">{c.qtd.a_definir} a definir</span></> : null}</small></span>
                   <span className="rt-num" data-r="Original">{reais(original)}</span>
                   <span className="rt-num rt-pct" data-r="Desconto">{Math.round(desc * 100)}%</span>

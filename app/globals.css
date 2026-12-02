@@ -2910,3 +2910,9 @@ body {
   .rt-tab-tipo { grid-area: tipo; width: 118px; }
 }
 
+/* Retiradas: filtro por colaborador */
+.rt-pessoas { display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.rt-pessoas::-webkit-scrollbar { display: none; }
+.rt-pessoas a { flex: none; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--linha); font-size: 13px; color: inherit; text-decoration: none; background: var(--superficie); min-height: 32px; display: inline-flex; align-items: center; }
+.rt-pessoas a.ativa { background: var(--tinta); border-color: var(--tinta); color: #fff; }
+.rt-resumo-pessoa { padding: 0 12px 8px; margin: 0; }
