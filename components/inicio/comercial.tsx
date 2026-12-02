@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { Icone, type NomeIcone } from "@/components/icone";
-import { BarrasDias, type BarraDia } from "@/components/barras-dias";
+import { GraficoMes, type DiaGrafico } from "@/components/inicio/grafico-mes";
 import { agruparFormas, nomeBonito, somarPares, type MetricasHera, type ParHera, type ProdutoHera } from "@/lib/hera";
 import { hojeExtenso, horaSP, numero, reais } from "@/lib/formatos";
 
@@ -80,15 +80,12 @@ export async function InicioComercial({ nome, mesPedido, veProducao }: { nome: s
   const [ag, mg] = mesGraf.split("-").map(Number);
   const diasNoMes = new Date(Date.UTC(ag, mg, 0)).getUTCDate();
   const ultimoDia = mesGraf === mesAtual ? diaHoje : diasNoMes;
-  const valoresGraf = Array.from({ length: ultimoDia }, (_, i) => porDia.get(`${mesGraf}-${String(i + 1).padStart(2, "0")}`)?.valor ?? 0);
-  const maior = Math.max(0, ...valoresGraf);
-  const barras: BarraDia[] = valoresGraf.map((v, i) => {
+  // O mês inteiro aparece; os dias que ainda não chegaram ficam vazios.
+  const diasGraf: DiaGrafico[] = Array.from({ length: diasNoMes }, (_, i) => {
     const dia = `${mesGraf}-${String(i + 1).padStart(2, "0")}`;
-    const sem = new Date(`${dia}T12:00:00Z`).getUTCDay();
-    return { dia, valor: v, classe: v > 0 && v === maior ? "maior" : dia === hoje ? "atual" : "", rotulo: SEMANA[sem], sub: String(i + 1), titulo: `${SEMANA[sem]}, ${i + 1}/${mg}` };
+    return { dia, n: i + 1, semana: SEMANA[new Date(`${dia}T12:00:00Z`).getUTCDay()], valor: i + 1 > ultimoDia ? null : porDia.get(dia)?.valor ?? 0 };
   });
-  const totalGraf = valoresGraf.reduce((t, v) => t + v, 0);
-  const diasComVenda = valoresGraf.filter((v) => v > 0).length;
+  const totalGraf = diasGraf.reduce((t, d) => t + (d.valor ?? 0), 0);
 
   // Comissões do mês: venda de cada vendedora × percentual da folha
   const regras = ((regrasR.data ?? []) as Regra[]).map((r) => ({ ...r, percentual: n(r.percentual) }));
@@ -168,14 +165,14 @@ export async function InicioComercial({ nome, mesPedido, veProducao }: { nome: s
 
         <section className="painel c7">
           <div className="painel-topo">
-            <div><h2>Vendas dia a dia · {nomeMes(mesGraf)}</h2><p>{reais(totalGraf)} em {diasComVenda} {diasComVenda === 1 ? "dia" : "dias"} com venda{mesGraf === mesAtual && mAt.previsao > 0 ? ` · previsão do mês ${reais(mAt.previsao)}` : ""}</p></div>
+            <div><h2>Vendas dia a dia · {nomeMes(mesGraf)}</h2>{mesGraf === mesAtual && mAt.previsao > 0 && <p>Previsão do mês: {reais(mAt.previsao)}</p>}</div>
             <nav className="abas" aria-label="Mês do gráfico">
               <Link href={`/?mes=${mesAnt}`} className={mesGraf === mesAnt ? "ativa" : undefined} scroll={false}>{nomeMes(mesAnt).slice(0, 3)}</Link>
               <Link href={`/?mes=${mesAtual}`} className={mesGraf === mesAtual ? "ativa" : undefined} scroll={false}>{nomeMes(mesAtual).slice(0, 3)}</Link>
             </nav>
           </div>
           <div style={{ padding: "0 20px 18px" }}>
-            {totalGraf > 0 ? <BarrasDias key={mesGraf} barras={barras} total={totalGraf} /> : <p className="sinal-vazio">Ainda não tem venda em {nomeMes(mesGraf)}. <Link href={`/?mes=${mesAnt}`}>Ver {nomeMes(mesAnt)}</Link></p>}
+            {totalGraf > 0 ? <GraficoMes key={mesGraf} dias={diasGraf} mes={String(mg).padStart(2, "0")} /> : <p className="sinal-vazio">Ainda não tem venda em {nomeMes(mesGraf)}. <Link href={`/?mes=${mesAnt}`}>Ver {nomeMes(mesAnt)}</Link></p>}
           </div>
         </section>
 
