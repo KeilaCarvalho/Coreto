@@ -29,6 +29,7 @@ const VISTAS: { id: Vista; nome: string; icone: "quadro" | "ficha" | "calendario
   { id: "cronograma", nome: "Cronograma", icone: "relogio" },
   { id: "painel", nome: "Painel", icone: "diagonal" },
 ];
+const FALHOU = "Não salvou: o sistema foi atualizado enquanto a página estava aberta. Recarregue a página e tente de novo.";
 const lerLocal = (k: string) => { try { return window.localStorage.getItem(k); } catch { return null; } };
 const gravarLocal = (k: string, v: string) => { try { window.localStorage.setItem(k, v); } catch { /* sem armazenamento */ } };
 
@@ -51,6 +52,13 @@ export function Quadro({ colunas: colunasIniciais, ops: inicial, pendencias, pod
   const [colunaCel, setColunaCel] = useState(colunas[0]?.id ?? "");
   const [aberto, setAberto] = useState<Rascunho | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  // OP que não chegou a salvar (o sistema foi atualizado com a página aberta): reabre para salvar de novo.
+  useEffect(() => {
+    const p = lerLocal("coreto-op-pendente");
+    if (!p) return;
+    try { window.localStorage.removeItem("coreto-op-pendente"); } catch { /* ignora */ }
+    try { setAberto(JSON.parse(p)); setErro("Essa OP não tinha salvado. Confira e toque em Salvar de novo."); } catch { /* ignora */ }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [aviso, setAviso] = useState<string | null>(null);
   useEffect(() => { if (!aviso) return; const t = window.setTimeout(() => setAviso(null), 2600); return () => window.clearTimeout(t); }, [aviso]);
   const [arrastando, setArrastando] = useState<string | null>(null);
@@ -80,7 +88,7 @@ export function Quadro({ colunas: colunasIniciais, ops: inicial, pendencias, pod
     const antesDeMover = ops;
     setOps((l) => l.map((o) => (o.id === id ? { ...o, coluna_id: coluna, ordem, movido_em: o.coluna_id !== coluna ? new Date().toISOString() : o.movido_em } : o)));
     iniciar(async () => {
-      const r = await moverOp(id, coluna, ordem);
+      const r = await moverOp(id, coluna, ordem).catch(() => ({ ok: false as const, erro: FALHOU }));
       if (!r.ok) { setOps(antesDeMover); setErro(r.erro); }
     });
   }
@@ -90,7 +98,7 @@ export function Quadro({ colunas: colunasIniciais, ops: inicial, pendencias, pod
     const antes = colunas;
     setColunas(novas);
     if (aviso) setAviso(aviso);
-    pedido.then((r) => { if (!r.ok) { setColunas(antes); setErro(r.erro ?? "Não deu para salvar."); } });
+    pedido.then((r) => { if (!r.ok) { setColunas(antes); setErro(r.erro ?? "Não deu para salvar."); } }).catch(() => { setColunas(antes); setErro(FALHOU); });
   }
   const mudarEtapa = (id: string, dados: Partial<Pick<Coluna, "nome" | "cor" | "final">>) =>
     salvarEtapas(colunas.map((c) => (c.id === id ? { ...c, ...dados } : c)), editarColuna(id, dados));
@@ -116,7 +124,7 @@ export function Quadro({ colunas: colunasIniciais, ops: inicial, pendencias, pod
       if (!r.ok) { setColunas(antes); setErro(r.erro); return; }
       setColunas((l) => l.map((c) => (c.id === temp.id ? { ...c, id: r.id! } : c)));
       setColunaCel((x) => (x === temp.id ? r.id! : x));
-    });
+    }).catch(() => { setColunas(antes); setErro(FALHOU); });
   }
   function excluirEtapa(id: string) {
     if (colunaCel === id) setColunaCel(colunas.find((c) => c.id !== id)?.id ?? "");
@@ -129,7 +137,7 @@ export function Quadro({ colunas: colunasIniciais, ops: inicial, pendencias, pod
     const novaOrdem = new Map(lista.map((o, i) => [o.id, (i + 1) * 1000]));
     const antes = ops;
     setOps((l) => l.map((o) => (novaOrdem.has(o.id) ? { ...o, ordem: novaOrdem.get(o.id)! } : o)));
-    ordenarOps(lista.map((o) => o.id)).then((r) => { if (!r.ok) { setOps(antes); setErro(r.erro); } });
+    ordenarOps(lista.map((o) => o.id)).then((r) => { if (!r.ok) { setOps(antes); setErro(r.erro); } }.catch(() => { setOps(antes); setErro(FALHOU); });
   }
   function moverTodas(de: string, para: string) {
     const antes = ops;
@@ -138,13 +146,13 @@ export function Quadro({ colunas: colunasIniciais, ops: inicial, pendencias, pod
     let n = 0;
     setOps((l) => [...l].sort((a, b) => a.ordem - b.ordem).map((o) => (o.coluna_id === de ? { ...o, coluna_id: para, ordem: base + 1000 * ++n, movido_em: agora } : o)));
     setAviso(`OPs movidas para ${colunas.find((c) => c.id === para)?.nome ?? para}`);
-    moverTodasOps(de, para).then((r) => { if (!r.ok) { setOps(antes); setErro(r.erro); } });
+    moverTodasOps(de, para).then((r) => { if (!r.ok) { setOps(antes); setErro(r.erro); } }.catch(() => { setOps(antes); setErro(FALHOU); });
   }
   function arquivarTodas(coluna: string) {
     const antes = ops;
     setOps((l) => l.filter((o) => o.coluna_id !== coluna));
     setAviso("OPs arquivadas");
-    arquivarTodasOps(coluna).then((r) => { if (!r.ok) { setOps(antes); setErro(r.erro); } });
+    arquivarTodasOps(coluna).then((r) => { if (!r.ok) { setOps(antes); setErro(r.erro); } }.catch(() => { setOps(antes); setErro(FALHOU); });
   }
 
   // Arrastar a etapa pelo topo (computador), como as listas do Trello.
@@ -379,6 +387,11 @@ export function Quadro({ colunas: colunasIniciais, ops: inicial, pendencias, pod
             pedido.then((res) => {
               if (!res.ok) { setOps(antes); setErro(res.erro); return; }
               if (res.id && res.id !== op.id) setOps((l) => l.map((x) => (x.id === op.id ? { ...x, id: res.id! } : x)));
+            }).catch(() => {
+              // Não chegou ao servidor (o sistema foi atualizado com a página aberta): guarda e recarrega para salvar de novo.
+              gravarLocal("coreto-op-pendente", JSON.stringify({ ...op, id: op.id.startsWith("novo-") ? undefined : op.id }));
+              setOps(antes); setErro(FALHOU);
+              window.location.reload();
             });
           }}
           aoMover={(id, coluna) => { mover(id, coluna, null); setAberto(null); setAviso(`Movida para ${colunas.find((c) => c.id === coluna)?.nome ?? coluna}`); }}
@@ -388,7 +401,7 @@ export function Quadro({ colunas: colunasIniciais, ops: inicial, pendencias, pod
             setOps((l) => l.map((x) => (x.id === id ? { ...x, entrega, pronta_em: entrega ? new Date().toISOString() : null } : x)));
             setAberto(null);
             setAviso(entrega ? "Avisado: pronta para entregar" : "Aviso de pronta desfeito");
-            marcarPronta(id, entrega).then((res) => { if (!res.ok) { setOps(antes); setErro(res.erro); } });
+            marcarPronta(id, entrega).then((res) => { if (!res.ok) { setOps(antes); setErro(res.erro); } }.catch(() => { setOps(antes); setErro(FALHOU); });
           }}
         />
       )}
