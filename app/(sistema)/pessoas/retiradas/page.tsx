@@ -8,9 +8,9 @@ import { Kpi } from "@/components/painel";
 import { BotaoEnviar, FormAcao } from "@/components/form-acao";
 import { AvisoDaUrl, JanelaLateral } from "@/components/janela-lateral";
 import { FormRetirada } from "@/components/retiradas/form-retirada";
-import { SITUACAO_PARCELA, emAberto, proximoDia7, totalRetirada, type Retirada } from "@/lib/retiradas";
+import { SITUACAO_PARCELA, TIPO_PECA, emAberto, proximoDia7, tipoDe, totalRetirada, type Retirada, type TipoPeca } from "@/lib/retiradas";
 import { dataCurta, reais } from "@/lib/formatos";
-import { definirParcelas, excluirRetirada, mudarParcela } from "./acoes";
+import { definirParcelas, excluirRetirada, mudarParcela, mudarTipoPeca } from "./acoes";
 
 export const metadata = { title: "Retiradas" };
 
@@ -23,7 +23,7 @@ export default async function Retiradas({ searchParams }: { searchParams: Promis
   const hoje = hojeSP();
   const supabase = await supabaseServidor();
   const [{ data: rR }, { data: pR }, { data: regR }] = await Promise.all([
-    supabase.from("retiradas").select("id, pessoa_id, data, abatimentos, desconto_extra, total_combinado, observacao, itens:retirada_itens(id, descricao, preco, desconto, liquido), parcelas:retirada_parcelas(id, retirada_id, numero, de, vencimento, valor, situacao, folha_mes, observacao)").order("data", { ascending: false }).order("id", { ascending: false }),
+    supabase.from("retiradas").select("id, pessoa_id, data, abatimentos, desconto_extra, total_combinado, observacao, itens:retirada_itens(id, descricao, preco, desconto, liquido, tipo, saida_hera), parcelas:retirada_parcelas(id, retirada_id, numero, de, vencimento, valor, situacao, folha_mes, observacao)").order("data", { ascending: false }).order("id", { ascending: false }),
     supabase.from("pessoas").select("id, nome").is("arquivado_em", null).order("nome"),
     supabase.from("folha_regras").select("pessoa_id, retirada_desconto"),
   ]);
@@ -31,7 +31,7 @@ export default async function Retiradas({ searchParams }: { searchParams: Promis
   const todas = ((rR ?? []) as unknown as Retirada[]).map((r) => ({
     ...r, desconto_extra: num(r.desconto_extra), total_combinado: r.total_combinado == null ? null : num(r.total_combinado),
     abatimentos: Array.isArray(r.abatimentos) ? r.abatimentos.map((a) => ({ ...a, valor: num(a.valor) })) : [],
-    itens: r.itens.map((i) => ({ ...i, preco: num(i.preco), liquido: num(i.liquido), desconto: i.desconto == null ? null : num(i.desconto) })),
+    itens: r.itens.map((i) => ({ ...i, preco: num(i.preco), liquido: num(i.liquido), desconto: i.desconto == null ? null : num(i.desconto) })).sort((a, b) => (a.id ?? 0) - (b.id ?? 0)),
     parcelas: [...r.parcelas].map((p) => ({ ...p, valor: num(p.valor) })).sort((a, b) => a.numero - b.numero),
   }));
   const pessoas = (pR ?? []) as { id: string; nome: string }[];
@@ -77,13 +77,13 @@ export default async function Retiradas({ searchParams }: { searchParams: Promis
             <div className="rt-cab" aria-hidden="true"><span>Pessoa</span><span>Original</span><span>Desc.</span><span>A pagar</span><span>Parcelas</span><span>Em aberto</span></div>
             {lista.map((r) => {
               const c = totalRetirada(r);
-              const original = r.itens.reduce((t, i) => t + Number(i.preco || 0), 0);
+              const original = c.original;
               const desc = original > 0 ? Math.max(0, 1 - c.total / original) : 0;
               const pagas = r.parcelas.filter((p) => p.situacao !== "aberta").length;
               const aberto = emAberto(r);
               return (
                 <Link key={r.id} className="rt-linha" href={`/pessoas/retiradas?ver=${ver}&retirada=${r.id}`} scroll={false}>
-                  <span className="rt-quem"><b>{nome(r.pessoa_id)}</b><small>{dataCurta(r.data)} · {r.itens.length} {r.itens.length === 1 ? "peça" : "peças"}</small></span>
+                  <span className="rt-quem"><b>{nome(r.pessoa_id)}</b><small>{dataCurta(r.data)} · {c.qtd.descontar} p/ descontar{c.qtd.gratificacao ? ` · ${c.qtd.gratificacao} gratif.` : ""}{c.qtd.a_definir ? <> · <span className="rt-definir">{c.qtd.a_definir} a definir</span></> : null}</small></span>
                   <span className="rt-num" data-r="Original">{reais(original)}</span>
                   <span className="rt-num rt-pct" data-r="Desconto">{Math.round(desc * 100)}%</span>
                   <span className="rt-num rt-pagar" data-r="A pagar"><b>{reais(c.total)}</b></span>
@@ -107,11 +107,41 @@ export default async function Retiradas({ searchParams }: { searchParams: Promis
           <JanelaLateral param="retirada" valor={String(aberta.id)} titulo={`Retirada de ${nome(aberta.pessoa_id)}`} subtitulo={`${dataCurta(aberta.data)} · total ${reais(conta.total)}`} larga>
             <div className="bloco-janela">
               <h3>Peças</h3>
+              {(["descontar", "a_definir", "gratificacao"] as TipoPeca[]).map((t) => {
+                const grupo = aberta.itens.filter((i) => tipoDe(i) === t);
+                if (!grupo.length) return null;
+                return (
+                  <div key={t} className={`rt-grupo rt-grupo-${t}`}>
+                    <div className="rt-grupo-topo">
+                      <b>{TIPO_PECA[t].titulo}</b>
+                      <span>{grupo.length} {grupo.length === 1 ? "peça" : "peças"} · {reais(grupo.reduce((x, i) => x + i.liquido, 0))}</span>
+                    </div>
+                    {t === "a_definir" && (
+                      <div className="rt-grupo-acoes">
+                        <form action={mudarTipoPeca}><input type="hidden" name="retirada" value={aberta.id} /><input type="hidden" name="tipo" value="descontar" /><button className="botao leve pequeno" type="submit">Todas: descontar</button></form>
+                        <form action={mudarTipoPeca}><input type="hidden" name="retirada" value={aberta.id} /><input type="hidden" name="tipo" value="gratificacao" /><button className="botao leve pequeno" type="submit">Todas: gratificação</button></form>
+                      </div>
+                    )}
+                    <ul className="fx-lista">
+                      <li className="rt-item rt-item-cab" aria-hidden="true"><span>Peça</span><span>Original</span><span>%</span><span>A pagar</span></li>
+                      {grupo.map((i) => (
+                        <li key={i.id} className="rt-item">
+                          <span>{i.descricao}
+                            <span className="rt-tipos">
+                              {i.saida_hera && <small>Saída {i.saida_hera}</small>}
+                              {(["descontar", "gratificacao", "a_definir"] as TipoPeca[]).filter((o) => o !== t).map((o) => (
+                                <form key={o} action={mudarTipoPeca}><input type="hidden" name="item" value={i.id} /><input type="hidden" name="tipo" value={o} /><button className="botao-link" type="submit">→ {TIPO_PECA[o].rotulo.toLowerCase()}</button></form>
+                              ))}
+                            </span>
+                          </span>
+                          <span>{reais(i.preco)}</span><span>{pct(i.desconto)}</span><b>{reais(i.liquido)}</b>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
               <ul className="fx-lista">
-                <li className="rt-item rt-item-cab" aria-hidden="true"><span>Peça</span><span>Original</span><span>%</span><span>A pagar</span></li>
-                {aberta.itens.map((i) => (
-                  <li key={i.id} className="rt-item"><span>{i.descricao}</span><span>{reais(i.preco)}</span><span>{pct(i.desconto)}</span><b>{reais(i.liquido)}</b></li>
-                ))}
                 {aberta.abatimentos.map((a, k) => <li key={`a${k}`}><span>{a.descricao}</span><span className="fx-valor atrasado">−{reais(a.valor)}</span></li>)}
                 {aberta.desconto_extra > 0 && <li><span>Desconto extra no total</span><span className="fx-valor">{Math.round(aberta.desconto_extra * 100)}%</span></li>}
               </ul>

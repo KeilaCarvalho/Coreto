@@ -24,6 +24,7 @@ const Nova = z.object({
   itens: z.array(z.object({
     descricao: z.string().trim().min(1, "Toda peça precisa de descrição.").max(200),
     preco: z.number().finite().min(0), desconto: z.number().min(0).max(1).nullable(), liquido: z.number().finite().min(0),
+    tipo: z.enum(["descontar", "gratificacao", "a_definir"]).default("descontar"),
   })).min(1, "Inclua pelo menos uma peça.").max(60),
   abatimentos: z.array(z.object({ descricao: z.string().trim().min(1, "Descreva o abatimento.").max(120), valor: z.number().finite().min(0) })).max(20),
   desconto_extra: z.number().min(0).max(1),
@@ -101,4 +102,16 @@ export async function excluirRetirada(_: EstadoAcao, dados: FormData): Promise<E
   if (error) return { erro: mensagem(error.message) };
   atualizar();
   return { ok: "Retirada excluída." };
+}
+
+const TIPOS = ["descontar", "gratificacao", "a_definir"];
+
+/** Muda uma peça (ou todas as "a definir" da retirada) para descontar / gratificação / a definir. */
+export async function mudarTipoPeca(dados: FormData) {
+  const tipo = texto(dados, "tipo"), item = Number(texto(dados, "item")), retirada = Number(texto(dados, "retirada"));
+  if (!TIPOS.includes(tipo)) return;
+  const supabase = await supabaseServidor();
+  if (Number.isInteger(item) && item > 0) await supabase.from("retirada_itens").update({ tipo }).eq("id", item);
+  else if (Number.isInteger(retirada) && retirada > 0) await supabase.from("retirada_itens").update({ tipo }).eq("retirada_id", retirada).eq("tipo", "a_definir");
+  atualizar();
 }

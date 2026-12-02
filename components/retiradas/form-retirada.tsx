@@ -8,7 +8,7 @@ import { liquidoDaPeca, proximoDia7, totalRetirada } from "@/lib/retiradas";
 import { registrarRetirada } from "@/app/(sistema)/pessoas/retiradas/acoes";
 
 type Pessoa = { id: string; nome: string; desconto: number };
-type Peca = { descricao: string; preco: string; modo: string; outro: string; custo: string };
+type Peca = { descricao: string; preco: string; modo: string; outro: string; custo: string; tipo: "descontar" | "gratificacao" };
 type Abat = { descricao: string; valor: string };
 
 const num = (t: string) => {
@@ -18,7 +18,7 @@ const num = (t: string) => {
   return Number.isFinite(n) ? n : 0;
 };
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-const pecaVazia = (modo: string): Peca => ({ descricao: "", preco: "", modo, outro: "", custo: "" });
+const pecaVazia = (modo: string): Peca => ({ descricao: "", preco: "", modo, outro: "", custo: "", tipo: "descontar" });
 
 /** Nova retirada: peças com desconto (30%, 50%, preço de custo…), abatimentos e parcelas no dia 7. */
 export function FormRetirada({ pessoas, hoje }: { pessoas: Pessoa[]; hoje: string }) {
@@ -36,7 +36,7 @@ export function FormRetirada({ pessoas, hoje }: { pessoas: Pessoa[]; hoje: strin
   const desconto = (p: Peca) => (p.modo === "custo" ? null : (p.modo === "outro" ? num(p.outro) : Number(p.modo)) / 100);
   const itens = pecas.filter((p) => p.descricao.trim() || num(p.preco)).map((p) => {
     const d = desconto(p);
-    return { descricao: p.descricao.trim(), preco: num(p.preco), desconto: d, liquido: liquidoDaPeca(num(p.preco), d, num(p.custo)) };
+    return { descricao: p.descricao.trim(), preco: num(p.preco), desconto: d, liquido: liquidoDaPeca(num(p.preco), d, num(p.custo)), tipo: p.tipo };
   });
   const abatimentos = abats.filter((a) => a.descricao.trim() || num(a.valor)).map((a) => ({ descricao: a.descricao.trim(), valor: num(a.valor) }));
   const conta = totalRetirada({ itens, abatimentos, desconto_extra: num(extra) / 100, total_combinado: combinado.trim() ? num(combinado) : null });
@@ -65,7 +65,7 @@ export function FormRetirada({ pessoas, hoje }: { pessoas: Pessoa[]; hoje: strin
 
       <div className="bloco-janela">
         <h3>Peças</h3>
-        <p>Preço de venda e o desconto da colaboradora. Cinto costuma sair a preço de custo.</p>
+        <p>Preço de venda, desconto da colaboradora e se a peça é para descontar ou é gratificação (presente, não entra no total).</p>
         <div className="rt-pecas">
           {pecas.map((p, i) => (
             <div className="rt-peca" key={i}>
@@ -77,13 +77,16 @@ export function FormRetirada({ pessoas, hoje }: { pessoas: Pessoa[]; hoje: strin
               </select>
               {p.modo === "outro" && <input className="fx-in valor" value={p.outro} inputMode="decimal" placeholder="%" aria-label="Desconto %" onChange={(e) => mudar(i, { outro: e.target.value })} />}
               {p.modo === "custo" && <input className="fx-in valor" value={p.custo} inputMode="decimal" placeholder="Custo" aria-label="Preço de custo" onChange={(e) => mudar(i, { custo: e.target.value })} />}
+              <select className="fx-in" value={p.tipo} aria-label="Descontar ou gratificação" onChange={(e) => mudar(i, { tipo: e.target.value as Peca["tipo"] })}>
+                <option value="descontar">Descontar</option><option value="gratificacao">Gratificação</option>
+              </select>
               <span className="rt-liquido">{brl(liquidoDaPeca(num(p.preco), desconto(p), num(p.custo)))}</span>
               <button type="button" className="fx-tirar" aria-label="Tirar peça" onClick={() => setPecas(pecas.filter((_, j) => j !== i))}><Icone nome="fechar" tamanho={16} /></button>
             </div>
           ))}
         </div>
         <button type="button" className="botao leve pequeno" style={{ marginTop: 10 }} onClick={() => setPecas([...pecas, pecaVazia(pessoa ? (["30", "50"].includes(padrao(pessoa)) ? padrao(pessoa) : "outro") : "30")])}><Icone nome="mais" />Adicionar peça</button>
-        <div className="fx-subtotal"><span>Peças com desconto</span><span>{brl(conta.pecas)}</span></div>
+        <div className="fx-subtotal"><span>Peças para descontar</span><span>{brl(conta.pecas)}</span></div>
       </div>
 
       <div className="bloco-janela">
