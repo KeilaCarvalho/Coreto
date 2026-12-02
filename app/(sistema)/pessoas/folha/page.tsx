@@ -18,6 +18,17 @@ import { descontarParcela, mudarParcela } from "../retiradas/acoes";
 
 export const metadata = { title: "Folha" };
 
+/** Lançamentos somados por tipo (desconto e outros usam a descrição: "Dentista", "Empréstimo"). */
+function grupos(itens: Item[]) {
+  const m = new Map<string, number>();
+  for (const i of itens) {
+    const livre = ["desconto", "outro", "diferenca"].includes(i.tipo) && i.descricao;
+    const nome = livre ? i.descricao!.charAt(0).toUpperCase() + i.descricao!.slice(1) : tipoItem(i.tipo).rotulo;
+    m.set(nome, (m.get(nome) ?? 0) + Number(i.valor));
+  }
+  return [...m].map(([nome, valor]) => ({ nome, valor }));
+}
+
 const ABAS = [
   { id: "colaboradores", rotulo: "Colaboradores" },
   { id: "gerente", rotulo: "Gerente" },
@@ -207,6 +218,58 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
                   </div>
                 )}
                 {proxima && <p className="painel-corpo mini">Faltam <b>{reais(falta)}</b> em vendas para a próxima meta ({percentualBR(proxima.percentual)}: comissão de {reais(proxima.a_partir * proxima.percentual)} ou mais).</p>}
+
+                <div className="fg-resumo">
+                  <div className="fg-bloco">
+                    <h3>Resumo · pago em {nomeMes(seguinte)}</h3>
+                    <ul className="fx-lista">
+                      <li><span>Comissão ({percentualBR(l.percentual)})</span><span className="fx-valor">{reais(l.comissao)}</span></li>
+                      <li><span>Salário fixo mensal</span><span className="fx-valor">{reais(l.fixo)}</span></li>
+                      {grupos(l.itensComissao).map((g) => (
+                        <li key={g.nome}><span>{g.nome}</span><span className={`fx-valor${g.valor < 0 ? " atrasado" : ""}`}>{reais(g.valor)}</span></li>
+                      ))}
+                    </ul>
+                    <div className="fx-rodape" style={{ margin: "8px 0 0" }}><span>Total a receber</span><span>{reais(l.somaComissao)}</span></div>
+                  </div>
+                  <div className="fg-bloco">
+                    <h3>Descontos e lançamentos</h3>
+                    {l.itensComissao.length ? (
+                      <ul className="fx-lista">
+                        {l.itensComissao.map((i) => (
+                          <li key={i.id}>
+                            <span>{tipoItem(i.tipo).rotulo}{i.descricao ? <span className="mini"> · {i.descricao}</span> : null}</span>
+                            <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                              <span className={`fx-valor${i.valor < 0 ? " atrasado" : ""}`}>{reais(i.valor)}</span>
+                              <form action={excluirItem}><input type="hidden" name="id" value={i.id} /><button type="submit" className="fx-tirar" aria-label="Excluir lançamento"><Icone nome="fechar" tamanho={14} /></button></form>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : <p className="mini">Nenhum desconto lançado em {nomeMes(mes)}.</p>}
+                    <div className="fg-descontar">
+                      <FormAcao acao={lancarItem} limparAoSalvar>
+                        <input type="hidden" name="mes" value={mes} />
+                        <input type="hidden" name="pessoa_id" value={l.pessoa.id} />
+                        <input type="hidden" name="parte" value="comissao" />
+                        <div className="fg-desc-campos">
+                          <div className="campo">
+                            <label htmlFor={`g-tipo-${l.pessoa.id}`}>Tipo</label>
+                            <select id={`g-tipo-${l.pessoa.id}`} name="tipo" defaultValue="adiantamento">
+                              <option value="adiantamento">Adiantamento</option>
+                              <option value="retirada">Retirada de mercadoria</option>
+                              <option value="desconto">Desconto (dentista, empréstimo…)</option>
+                              <option value="premio">Prêmio</option>
+                              <option value="bonus">Bônus</option>
+                            </select>
+                          </div>
+                          <div className="campo"><label htmlFor={`g-desc-${l.pessoa.id}`}>Descrição</label><input id={`g-desc-${l.pessoa.id}`} name="descricao" maxLength={200} placeholder="Ex.: Dentista" /></div>
+                          <div className="campo"><label htmlFor={`g-valor-${l.pessoa.id}`}>Valor</label><input id={`g-valor-${l.pessoa.id}`} name="valor" inputMode="decimal" placeholder="0,00" required /></div>
+                          <BotaoEnviar className="botao pequeno" enviando="Lançando…">Lançar</BotaoEnviar>
+                        </div>
+                      </FormAcao>
+                    </div>
+                  </div>
+                </div>
               </section>
             );
           })}
@@ -374,7 +437,7 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
               <FormAcao acao={lancarItem} limparAoSalvar>
                 <input type="hidden" name="mes" value={mes} />
                 <input type="hidden" name="pessoa_id" value={linhaAberta.pessoa.id} />
-                <CamposItem parteInicial={linhaAberta.vendedora ? "comissao" : "vt"} />
+                <CamposItem parteInicial={linhaAberta.vendedora || linhaAberta.tipo !== "vendas" ? "comissao" : "vt"} />
                 <div style={{ marginTop: 12 }}><BotaoEnviar className="botao pequeno" enviando="Lançando…">Lançar</BotaoEnviar></div>
               </FormAcao>
             </div>

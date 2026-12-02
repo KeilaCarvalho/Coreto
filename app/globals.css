@@ -2796,3 +2796,9 @@ body {
   .fg-metas { padding: 0 14px 12px; }
   .fg-lancar { grid-template-columns: 1fr 1fr; padding: 0 14px 14px; }
 }
+.fg-resumo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 14px; padding: 4px 20px 20px; }
+.fg-bloco { border: 1px solid var(--linha); border-radius: 14px; padding: 14px 16px; min-width: 0; }
+.fg-bloco h3 { margin: 0 0 8px; font-size: 14px; }
+.fg-descontar { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--linha); }
+.fg-desc-campos { display: grid; grid-template-columns: 150px minmax(0, 1fr) 100px auto; gap: 8px; align-items: end; }
+@media (max-width: 900px) { .fg-resumo { grid-template-columns: 1fr; padding: 4px 14px 14px; } .fg-desc-campos { grid-template-columns: 1fr 1fr; } }
