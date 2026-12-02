@@ -137,7 +137,7 @@ export function Quadro({ colunas: colunasIniciais, ops: inicial, pendencias, pod
     const novaOrdem = new Map(lista.map((o, i) => [o.id, (i + 1) * 1000]));
     const antes = ops;
     setOps((l) => l.map((o) => (novaOrdem.has(o.id) ? { ...o, ordem: novaOrdem.get(o.id)! } : o)));
-    ordenarOps(lista.map((o) => o.id)).then((r) => { if (!r.ok) { setOps(antes); setErro(r.erro); } }.catch(() => { setOps(antes); setErro(FALHOU); });
+    ordenarOps(lista.map((o) => o.id)).then((r) => { if (!r.ok) { setOps(antes); setErro(r.erro); } }).catch(() => { setOps(antes); setErro(FALHOU); });
   }
   function moverTodas(de: string, para: string) {
     const antes = ops;
@@ -146,13 +146,13 @@ export function Quadro({ colunas: colunasIniciais, ops: inicial, pendencias, pod
     let n = 0;
     setOps((l) => [...l].sort((a, b) => a.ordem - b.ordem).map((o) => (o.coluna_id === de ? { ...o, coluna_id: para, ordem: base + 1000 * ++n, movido_em: agora } : o)));
     setAviso(`OPs movidas para ${colunas.find((c) => c.id === para)?.nome ?? para}`);
-    moverTodasOps(de, para).then((r) => { if (!r.ok) { setOps(antes); setErro(r.erro); } }.catch(() => { setOps(antes); setErro(FALHOU); });
+    moverTodasOps(de, para).then((r) => { if (!r.ok) { setOps(antes); setErro(r.erro); } }).catch(() => { setOps(antes); setErro(FALHOU); });
   }
   function arquivarTodas(coluna: string) {
     const antes = ops;
     setOps((l) => l.filter((o) => o.coluna_id !== coluna));
     setAviso("OPs arquivadas");
-    arquivarTodasOps(coluna).then((r) => { if (!r.ok) { setOps(antes); setErro(r.erro); } }.catch(() => { setOps(antes); setErro(FALHOU); });
+    arquivarTodasOps(coluna).then((r) => { if (!r.ok) { setOps(antes); setErro(r.erro); } }).catch(() => { setOps(antes); setErro(FALHOU); });
   }
 
   // Arrastar a etapa pelo topo (computador), como as listas do Trello.
@@ -401,7 +401,7 @@ export function Quadro({ colunas: colunasIniciais, ops: inicial, pendencias, pod
             setOps((l) => l.map((x) => (x.id === id ? { ...x, entrega, pronta_em: entrega ? new Date().toISOString() : null } : x)));
             setAberto(null);
             setAviso(entrega ? "Avisado: pronta para entregar" : "Aviso de pronta desfeito");
-            marcarPronta(id, entrega).then((res) => { if (!res.ok) { setOps(antes); setErro(res.erro); } }.catch(() => { setOps(antes); setErro(FALHOU); });
+            marcarPronta(id, entrega).then((res) => { if (!res.ok) { setOps(antes); setErro(res.erro); } }).catch(() => { setOps(antes); setErro(FALHOU); });
           }}
         />
       )}
