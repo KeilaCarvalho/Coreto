@@ -123,8 +123,48 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
 
       <section className="painel fs-ficha">
         <div className="painel-topo"><div><h2>Produção de facção</h2><p>O que a produção lançou nesta semana, por OP e cor. A facção recebe pelo lançado.</p></div></div>
-        {lista.length || extras.length ? (
-          <div className="tabela-rolagem">
+        {lista.length || extras.length ? (<>
+          {/* Celular: um cartão por OP */}
+          <div className="fs-cartoes">
+            {lista.map((g) => {
+              const pc = pecasDe(g);
+              return (
+                <article key={g.chave} className="fs-cartao">
+                  <header>
+                    <div><b>OP {g.numero ?? "—"} · {g.modelo}</b><small>{g.faccao ?? "Sem facção"} · {dm(g.data)}</small></div>
+                    {g.conferido ? <span className="etiqueta ok">Conferido</span> : <span className="etiqueta alerta">Aguardando</span>}
+                  </header>
+                  <ul>
+                    {[...g.cores.entries()].map(([cor, q]) => (
+                      <li key={cor}><span>{cor}</span><span className="fs-tams">{Object.entries(q).sort((a, b) => ordemTam(a[0]) - ordemTam(b[0])).map(([t, n]) => `${t} ${n}`).join(" · ")}</span><b>{Object.values(q).reduce((x, y) => x + y, 0)}</b></li>
+                    ))}
+                  </ul>
+                  <footer>
+                    <span>{pc} peças ×</span>
+                    {podeEditar ? (
+                      <FormAcao acao={salvarValorLancamento} className="fs-valor-form">
+                        <input type="hidden" name="id" value={g.chave} />
+                        <input name="valor" inputMode="decimal" defaultValue={campo(g.valor)} placeholder="0,00" aria-label={`Valor por peça da OP ${g.numero ?? ""}`} className={g.valor == null ? "falta" : undefined} />
+                        <BotaoEnviar className="botao-link" enviando="…">ok</BotaoEnviar>
+                      </FormAcao>
+                    ) : <span>{g.valor != null ? reais(g.valor) : "—"}</span>}
+                    <b>{g.valor != null ? reais(pc * g.valor) : "—"}</b>
+                  </footer>
+                  {podeEditar && !g.conferido && <form action={desfazerLancamento} className="fs-desfazer"><input type="hidden" name="id" value={g.chave} /><button type="submit" className="botao-link perigo">Desfazer lançamento</button></form>}
+                </article>
+              );
+            })}
+            {extras.map((e) => (
+              <article key={`x${e.id}`} className="fs-cartao fs-cartao-extra">
+                <header><div><b>{e.descricao}</b><small>{e.faccao ?? "—"}</small></div>
+                  {podeEditar && <form action={excluirExtra}><input type="hidden" name="id" value={e.id} /><button type="submit" className="fx-tirar" aria-label={`Excluir ${e.descricao}`}><Icone nome="fechar" tamanho={14} /></button></form>}
+                </header>
+                <footer><span>{e.pecas ?? "—"} peças × {e.valor_unitario != null ? reais(e.valor_unitario) : "—"}</span><b>{reais(e.total)}</b></footer>
+              </article>
+            ))}
+            <div className="fs-cartoes-total"><span>{totalPecas} peças</span><b>{reais(totalFaccoes)}</b></div>
+          </div>
+          <div className="tabela-rolagem fs-tabela-caixa">
             <table className="tabela fs-tabela">
               <thead>
                 <tr><th>OP</th><th>Modelo</th><th>Cor</th>{tamanhos.map((t) => <th key={t} className="num">{t}</th>)}<th className="num">Peças</th><th className="num">R$ unid</th><th className="num">R$ total</th><th>Facção</th><th className="fs-sem-imprimir">Conferência</th></tr>
@@ -186,7 +226,7 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
               </tfoot>
             </table>
           </div>
-        ) : (
+        </>) : (
           <Vazio titulo="Nada lançado nesta semana" texto="Use “Lançar produção” para registrar o que a facção entregou de cada OP." />
         )}
         {semValor.length > 0 && <p className="painel-corpo mini fs-sem-imprimir"><Icone nome="alerta" tamanho={14} /> Falta o valor por peça de {semValor.map((g) => `OP ${g.numero ?? g.modelo}`).join(", ")}. Digite na coluna R$ unid.</p>}

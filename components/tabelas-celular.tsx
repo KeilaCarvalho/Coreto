@@ -18,10 +18,13 @@ export function TabelasNoCelular() {
         if (!tabela.classList.contains("cartoes-sempre") && Array.from(campos).some((c) => !c.closest("details"))) return;
         tabela.classList.add("em-cartoes");
         const nomes = Array.from(tabela.querySelectorAll("thead th")).map((th) => th.textContent?.trim() ?? "");
-        tabela.querySelectorAll("tbody tr").forEach((tr) => {
-          Array.from(tr.children).forEach((td, i) => {
-            const nome = nomes[i] ?? "";
+        tabela.querySelectorAll("tbody tr, tfoot tr").forEach((tr) => {
+          // Conta o colSpan para o total do rodapé cair no nome certo da coluna.
+          let col = 0;
+          Array.from(tr.children).forEach((td) => {
+            const nome = nomes[col] ?? "";
             if (td.getAttribute("data-rotulo") !== nome) td.setAttribute("data-rotulo", nome);
+            col += (td as HTMLTableCellElement).colSpan || 1;
           });
         });
       });

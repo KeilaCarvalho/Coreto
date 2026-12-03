@@ -88,7 +88,7 @@ export default async function Caixa({ searchParams }: { searchParams: Promise<{ 
   return (
     <>
       <Cabecalho titulo="Caixa" descricao={`Aberto ${quando(aberta.aberto_em)} · ${validas.length} ${validas.length === 1 ? "venda" : "vendas"} · ${reais(total)}`} />
-      <nav className="abas abas-app pdv-abas" aria-label="Caixa">
+      <nav className="abas abas-pagina pdv-abas" aria-label="Caixa">
         <Link href="/comercial/caixa" className={!verDia ? "ativa" : undefined}>Vender</Link>
         <Link href="/comercial/caixa?aba=dia" className={verDia ? "ativa" : undefined}>Caixa de hoje ({validas.length})</Link>
       </nav>

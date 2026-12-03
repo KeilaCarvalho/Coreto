@@ -142,7 +142,7 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
         </section>
       ) : (
         <>
-          <nav className="abas abas-app" aria-label="Partes da folha" style={{ marginBottom: 16 }}>
+          <nav className="abas abas-pagina" aria-label="Partes da folha" style={{ marginBottom: 16 }}>
             {ABAS.map((a) => <Link key={a.id} href={`/pessoas/folha?mes=${mes.slice(0, 7)}${a.id === "colaboradores" ? "" : `&aba=${a.id}`}`} className={aba === a.id ? "ativa" : undefined} scroll={false}>{a.rotulo}</Link>)}
           </nav>
           {aba === "colaboradores" && (<>
