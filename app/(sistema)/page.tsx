@@ -84,8 +84,8 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
     veFin ? sb.from("fluxo_meses").select("mes, vendas").gte("mes", seisMeses).order("mes") : vazio,
     veFin ? sb.from("vendas_mensais").select("mes, valor_total").gte("mes", seisMeses).order("mes") : vazio,
     veFin ? sb.from("fluxo_dias").select("data, saldos, vendas").order("data", { ascending: false }).limit(20) : vazio,
-    veFin ? sb.from("contas_pagar").select("vencimento, em_aberto").gt("em_aberto", 0).lte("vencimento", em7) : vazio,
-    lancaFin ? sb.from("contas_pagar").select("vencimento, em_aberto").or(FILTRO_BANCOS).gt("em_aberto", 0).lte("vencimento", diaSP(new Date(agora.getTime() + 3 * 864e5))) : vazio,
+    veFin ? sb.from("contas_pagar").select("vencimento, em_aberto").gt("em_aberto", 0).gte("vencimento", `${hoje.slice(0, 7)}-01`).lte("vencimento", em7) : vazio,
+    lancaFin ? sb.from("contas_pagar").select("vencimento, em_aberto").or(FILTRO_BANCOS).gt("em_aberto", 0).gte("vencimento", `${hoje.slice(0, 7)}-01`).lte("vencimento", diaSP(new Date(agora.getTime() + 3 * 864e5))) : vazio,
     veEstoque ? sb.from("saldos_estoque").select("saldo") : vazio,
     veProd ? sb.from("producao_colunas").select("id, nome, cor, final").order("ordem") : vazio,
     veProd ? sb.from("producao_ops").select("coluna_id, prazo, quantidade").is("arquivado_em", null) : vazio,
@@ -136,7 +136,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
   const linhaSaldo = dias.slice(0, 14).reverse().map((d) => somaValores(d.saldos));
   const bancos = ultimoDia && Array.isArray(ultimoDia.saldos) ? (ultimoDia.saldos as { nome: string; valor: number }[]).filter((b) => Number(b.valor) !== 0).sort((a, b) => b.valor - a.valor) : [];
 
-  // Contas a pagar nos próximos 7 dias
+  // Contas a pagar nos próximos 7 dias (atrasadas: só as do mês atual)
   const contas = (contasR.data ?? []) as { vencimento: string; em_aberto: number }[];
   const atrasadas = contas.filter((c) => c.vencimento < hoje);
   const totalSemana = contas.reduce((t, c) => t + Number(c.em_aberto), 0);
