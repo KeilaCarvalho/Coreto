@@ -3045,3 +3045,40 @@ body {
 .vd-anos .fx-barra i { flex: 1; width: auto; }
 .vd-anos .fx-barra[aria-disabled="true"] { pointer-events: none; }
 @media (max-width: 700px) { .vd-anos { gap: 3px; padding-left: 10px; padding-right: 10px; } .vd-anos .fx-barra { gap: 1px; } }
+
+/* Clientes: lista leve (linha no computador, cartão no celular) */
+.cl-lista { display: flex; flex-direction: column; }
+.cl-cab, .cl-linha { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) 96px 120px 120px 96px 44px; gap: 12px; align-items: center; padding: 10px 20px; }
+.cl-cab { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; font-weight: 700; color: var(--tenue); border-bottom: 1px solid var(--linha); background: var(--superficie-2); }
+.cl-linha { border-bottom: 1px solid var(--linha); font-size: 14px; }
+.cl-linha:hover { background: var(--superficie-2); }
+.cl-quem { display: flex; flex-direction: column; min-width: 0; color: inherit; text-decoration: none; }
+.cl-quem b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-quem small { font-size: 12px; color: var(--suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--suave); font-size: 13px; }
+.cl-num { text-align: right; color: var(--tinta); font-variant-numeric: tabular-nums; display: flex; flex-direction: column; }
+.cl-num small { font-size: 11.5px; color: var(--suave); }
+.cl-v.atrasado { color: var(--perigo, #c0392b); font-weight: 600; }
+.cl-acao { display: flex; justify-content: flex-end; }
+@media (max-width: 760px) {
+  .cl-cab { display: none; }
+  .cl-linha { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "quem acao" "info info"; gap: 6px 10px; padding: 12px 14px; }
+  .cl-quem { grid-area: quem; }
+  .cl-quem b { font-size: 15px; white-space: normal; }
+  .cl-acao { grid-area: acao; align-self: start; }
+  .cl-acao .botao { min-width: 44px; min-height: 40px; }
+  .cl-linha > .cl-v { display: none; }
+  .cl-linha { position: relative; }
+  .cl-linha::after { content: none; }
+  .cl-linha > .cl-v[data-r="Vendedora"], .cl-linha > .cl-v[data-r="Última compra"], .cl-linha > .cl-num, .cl-linha > .cl-etapa { display: inline-flex; }
+  .cl-linha { grid-template-areas: "quem quem acao" "vend ult total" "etapa etapa etapa"; grid-template-columns: minmax(0, 1fr) auto auto; }
+  .cl-linha > .cl-v[data-r="Vendedora"] { grid-area: vend; }
+  .cl-linha > .cl-v[data-r="Última compra"] { grid-area: ult; }
+  .cl-linha > .cl-num { grid-area: total; flex-direction: row; gap: 4px; align-items: baseline; }
+  .cl-linha > .cl-num small { display: none; }
+  .cl-linha > .cl-etapa { grid-area: etapa; }
+  .cl-linha > .cl-v[data-r]::before { content: attr(data-r) " "; color: var(--tenue); font-size: 11px; margin-right: 3px; }
+  .cl-linha > .cl-v[data-r="Comprou"]::before { content: ""; margin: 0; }
+  /* No celular os cartões de cima repetem as abas: some, e as abas rolam para o lado */
+  .cl-kpis { display: none; }
+}

@@ -5,7 +5,6 @@ import { supabaseServidor } from "@/lib/supabase/server";
 import { Cabecalho, Vazio } from "@/components/cabecalho";
 import { Icone } from "@/components/icone";
 import { Kpi } from "@/components/painel";
-import { LinhaClicavel } from "@/components/linha-clicavel";
 import { BotaoEnviar, FormAcao } from "@/components/form-acao";
 import { AvisoDaUrl, CancelarJanela, JanelaLateral } from "@/components/janela-lateral";
 import { CamposCliente } from "@/components/campos-cliente";
@@ -18,7 +17,7 @@ export const metadata = { title: "Clientes" };
 type Cliente = {
   id: string; nome: string; telefone: string | null; cidade: string | null; nascimento: string | null; ultima_compra: string | null;
   total_gasto: number; qtd_compras: number; etapa: string; proximo_contato: string | null; vendedora_nome: string | null;
-  vendedora: { nome: string; apelido: string | null } | null;
+  vendedora: string | null; carteira: boolean;
 };
 
 const VISOES = [
@@ -38,48 +37,19 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
   const gestao = sessao.pode("comercial", "aprovar");
   const hoje = hojeSP();
   const mes = hoje.slice(5, 7);
-  const noventa = new Date(Date.now() - 90 * 864e5).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-  const umAno = new Date(Date.now() - 365 * 864e5).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 
-  // A carteira inteira (cada vendedora só recebe a dela, pelo banco) — os contadores saem daqui.
+  // Uma ida ao banco: contagens de cada aba e só a lista da aba aberta (cada vendedora só vê a carteira dela).
   const termo = q.trim().replace(/[%,()]/g, "");
-  const pagina = (de: number) => {
-    let consulta = supabase.from("clientes")
-      .select("id, nome, telefone, cidade, nascimento, ultima_compra, total_gasto, qtd_compras, etapa, proximo_contato, vendedora_nome, vendedora:pessoas!vendedora_id(nome, apelido)")
-      .is("arquivado_em", null).order("nome").order("id").range(de, de + 999);
-    if (gestao && vendedora === "sem") consulta = consulta.is("vendedora_id", null);
-    else if (gestao && /^[0-9a-f-]{36}$/i.test(vendedora)) consulta = consulta.eq("vendedora_id", vendedora);
-    if (termo) consulta = consulta.or(`nome.ilike.%${termo}%,telefone.ilike.%${termo.replace(/\D/g, "") || termo}%,codigo_externo.eq.${termo}`);
-    return consulta;
-  };
-  const todas: Cliente[] = [];
-  for (let de = 0; de < 20000; de += 1000) {
-    const { data: lote } = await pagina(de);
-    todas.push(...((lote ?? []) as unknown as Cliente[]));
-    if (!lote || lote.length < 1000) break;
-  }
-  const { data: vendedorasR } = gestao
-    ? await supabase.from("pessoas").select("id, nome, apelido").eq("e_vendedora", true).is("arquivado_em", null).order("nome")
-    : { data: [] };
+  const [{ data: painelR }, { data: vendedorasR }] = await Promise.all([
+    supabase.rpc("clientes_painel", { p_ver: ver, p_vendedora: gestao ? vendedora : "", p_q: termo, p_limite: 300 }),
+    gestao ? supabase.from("pessoas").select("id, nome, apelido").eq("e_vendedora", true).is("arquivado_em", null).order("nome") : Promise.resolve({ data: [] }),
+  ]);
+  const painel = (painelR ?? { contagens: {}, total: 0, lista: [] }) as { contagens: Record<string, number>; total: number; lista: Cliente[] };
+  const visao = VISOES.some((v) => v.valor === ver) ? ver : "retornos";
+  const exibidas = painel.lista;
+  const conta = (v: string) => Number(painel.contagens[v] ?? 0);
+  const totalCarteira = conta("todas");
   const aniversario = (c: Cliente) => c.nascimento?.slice(5, 7) === mes;
-  const filtros: Record<string, (c: Cliente) => boolean> = {
-    retornos: (c) => !!c.proximo_contato && c.proximo_contato <= hoje,
-    // Aniversariantes: só quem comprou nos últimos 12 meses.
-    aniversariantes: (c) => aniversario(c) && !!c.ultima_compra && c.ultima_compra >= umAno,
-    nao_contatadas: (c) => c.etapa === "nao_contatada",
-    sumidas: (c) => !!c.ultima_compra && c.ultima_compra < noventa,
-    todas: () => true,
-  };
-  const visao = filtros[ver] ? ver : "retornos";
-  let lista = todas.filter(filtros[visao]);
-  if (visao === "retornos") lista = lista.sort((a, b) => (a.proximo_contato ?? "").localeCompare(b.proximo_contato ?? ""));
-  if (visao === "aniversariantes") lista = lista.sort((a, b) => (a.nascimento ?? "").slice(8).localeCompare((b.nascimento ?? "").slice(8)));
-  const exibidas = lista.slice(0, 300);
-  // Vendedora de cada cliente: a da carteira ou, sem carteira, quem atendeu na última compra.
-  const { data: vendR } = exibidas.length ? await supabase.rpc("clientes_vendedora", { p_ids: exibidas.map((c) => c.id) }) : { data: [] };
-  const vendDe = new Map(((vendR ?? []) as { cliente_id: string; vendedora: string | null }[]).map((v) => [v.cliente_id, v.vendedora]));
-  const mostraVend = gestao || visao === "aniversariantes";
-  const conta = (v: string) => todas.filter(filtros[v]).length;
   const nomeVendedora = sessao.pessoa!.nome.split(" ")[0];
   const filtroUrl = (v: string) => `/comercial/clientes?ver=${v}${q ? `&q=${encodeURIComponent(q)}` : ""}${vendedora ? `&vendedora=${vendedora}` : ""}`;
 
@@ -94,11 +64,11 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
         </>}
       />
       <Suspense><AvisoDaUrl /></Suspense>
-      <div className="kpis">
+      <div className="kpis cl-kpis">
         <Kpi destaque titulo="Retornos para hoje" valor={numero(conta("retornos"))} nota="incluindo atrasados" href={filtroUrl("retornos")} />
         <Kpi titulo="Aniversariantes do mês" valor={numero(conta("aniversariantes"))} nota="que compraram no último ano" href={filtroUrl("aniversariantes")} />
         <Kpi titulo="Não contatadas" valor={numero(conta("nao_contatadas"))} nota="ainda sem nenhum contato" href={filtroUrl("nao_contatadas")} />
-        <Kpi titulo="Na carteira" valor={numero(todas.length)} nota={`${numero(conta("sumidas"))} sem comprar há 90 dias`} href={filtroUrl("todas")} />
+        <Kpi titulo="Na carteira" valor={numero(totalCarteira)} nota={`${numero(conta("sumidas"))} sem comprar há 90 dias`} href={filtroUrl("todas")} />
       </div>
 
       <section className="painel">
@@ -124,46 +94,36 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
           </form>
         </div>
         {exibidas.length ? (
-          <div className="tabela-rolagem">
-            <table className="tabela">
-              <thead><tr><th>Cliente</th><th>Contato</th>{mostraVend && <th>Vendedora</th>}<th>Última compra</th><th className="num">Total comprado</th><th>Etapa</th><th>Próximo contato</th></tr></thead>
-              <tbody>
-                {exibidas.map((c) => {
-                  const e = etapa(c.etapa);
-                  const msg = aniversario(c)
-                    ? `Oi, ${primeiroNome(c.nome)}! Aqui é a ${nomeVendedora}, da Coreto. Feliz aniversário! 🎉`
-                    : `Oi, ${primeiroNome(c.nome)}! Aqui é a ${nomeVendedora}, da Coreto. Tudo bem?`;
-                  const whats = linkWhats(c.telefone, msg);
-                  return (
-                    <LinhaClicavel key={c.id} href={`/comercial/clientes/${c.id}`}>
-                      <td>
-                        <Link className="linha-link" href={`/comercial/clientes/${c.id}`}>{c.nome}</Link>
-                        <div className="mini">{[c.cidade, aniversario(c) && c.nascimento ? `aniversário ${dataCurta(c.nascimento).slice(0, 5)}` : null].filter(Boolean).join(" · ") || " "}</div>
-                      </td>
-                      <td>
-                        <div className="contatos-rapidos">
-                          <span className="mini" style={{ alignSelf: "center" }}>{telefoneBonito(c.telefone)}</span>
-                          {whats && <a className="botao whatsapp pequeno" href={whats} target="_blank" rel="noreferrer" aria-label={`WhatsApp de ${c.nome}`}><Icone nome="whatsapp" /></a>}
-                        </div>
-                      </td>
-                      {mostraVend && <td className="mini">{c.vendedora ? (c.vendedora.apelido || c.vendedora.nome) : vendDe.get(c.id) ? <span title="Sem carteira: quem atendeu na última compra">{vendDe.get(c.id)}</span> : "—"}</td>}
-                      <td className="mini">{dataCurta(c.ultima_compra)}</td>
-                      <td className="num">{reais(c.total_gasto)}<div className="mini">{numero(c.qtd_compras)} {c.qtd_compras === 1 ? "compra" : "compras"}</div></td>
-                      <td><span className={`etiqueta ${e.classe}`}>{e.rotulo}</span></td>
-                      <td className={c.proximo_contato && c.proximo_contato < hoje ? "atrasado" : c.proximo_contato === hoje ? undefined : "mini"}>
-                        {c.proximo_contato ? (c.proximo_contato === hoje ? <strong>Hoje</strong> : dataCurta(c.proximo_contato)) : "—"}
-                      </td>
-                    </LinhaClicavel>
-                  );
-                })}
-              </tbody>
-            </table>
-            {lista.length > exibidas.length && <p className="painel-corpo mini">Mostrando 300 de {numero(lista.length)}. Use a busca para achar uma cliente.</p>}
+          <div className="cl-lista">
+            <div className="cl-cab" aria-hidden="true"><span>Cliente</span><span>Vendedora</span><span>Última compra</span><span>Total comprado</span><span>Etapa</span><span>Próximo contato</span><span /></div>
+            {exibidas.map((c) => {
+              const e = etapa(c.etapa);
+              const msg = aniversario(c)
+                ? `Oi, ${primeiroNome(c.nome)}! Aqui é a ${nomeVendedora}, da Coreto. Feliz aniversário! 🎉`
+                : `Oi, ${primeiroNome(c.nome)}! Aqui é a ${nomeVendedora}, da Coreto. Tudo bem?`;
+              const whats = linkWhats(c.telefone, msg);
+              const atrasado = !!c.proximo_contato && c.proximo_contato < hoje;
+              return (
+                <div key={c.id} className="cl-linha">
+                  <Link className="cl-quem" href={`/comercial/clientes/${c.id}`}>
+                    <b>{c.nome}</b>
+                    <small>{[aniversario(c) && c.nascimento ? `🎂 ${dataCurta(c.nascimento).slice(0, 5)}` : null, telefoneBonito(c.telefone), c.cidade].filter(Boolean).join(" · ") || " "}</small>
+                  </Link>
+                  <span className="cl-v" data-r="Vendedora">{c.vendedora ? <span title={c.carteira ? "Da carteira" : "Quem atendeu na última compra"}>{c.vendedora}</span> : "—"}</span>
+                  <span className="cl-v" data-r="Última compra">{dataCurta(c.ultima_compra)}</span>
+                  <span className="cl-v cl-num" data-r="Comprou">{reais(c.total_gasto)}<small>{numero(c.qtd_compras)} {c.qtd_compras === 1 ? "compra" : "compras"}</small></span>
+                  <span className="cl-v cl-etapa"><span className={`etiqueta ${e.classe}`}>{e.rotulo}</span></span>
+                  <span className={`cl-v ${atrasado ? "atrasado" : ""}`} data-r="Retorno">{c.proximo_contato ? (c.proximo_contato === hoje ? <strong>Hoje</strong> : dataCurta(c.proximo_contato)) : "—"}</span>
+                  <span className="cl-acao">{whats && <a className="botao whatsapp pequeno" href={whats} target="_blank" rel="noreferrer" aria-label={`WhatsApp de ${c.nome}`}><Icone nome="whatsapp" /></a>}</span>
+                </div>
+              );
+            })}
+            {painel.total > exibidas.length && <p className="painel-corpo mini">Mostrando {numero(exibidas.length)} de {numero(painel.total)}. Use a busca para achar uma cliente.</p>}
           </div>
         ) : (
           <Vazio
-            titulo={todas.length ? "Ninguém nesta lista" : "A carteira está vazia"}
-            texto={todas.length ? (visao === "retornos" ? "Nenhum retorno marcado para hoje. Quando registrar um contato, escolha a data do próximo." : "Nenhuma cliente neste filtro.")
+            titulo={totalCarteira ? "Ninguém nesta lista" : "A carteira está vazia"}
+            texto={totalCarteira ? (visao === "retornos" ? "Nenhum retorno marcado para hoje. Quando registrar um contato, escolha a data do próximo." : "Nenhuma cliente neste filtro.")
               : gestao ? "Importe os relatórios do sistema de vendas ou a carteira do sistema antigo." : "Suas clientes aparecem aqui quando a gestão importar os relatórios. Você também pode cadastrar uma cliente."}>
             
           </Vazio>
