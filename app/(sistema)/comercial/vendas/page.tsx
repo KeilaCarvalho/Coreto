@@ -201,7 +201,7 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
         <div className="kpi">
           <div className="kpi-topo"><span>Ticket médio</span><span className="seta"><Icone nome="clientes" tamanho={16} /></span></div>
           <p className="kpi-valor">{reais(ticket)}</p>
-          <p className="kpi-nota">{temHera && heraPorMes.get(mes)?.PREVISAO ? `previsão do mês ${reais(heraPorMes.get(mes)!.PREVISAO)}` : doMes ? `preço médio da peça ${reais(doMes.preco_medio)}` : "por venda"}</p>
+          <p className="kpi-nota">{temHera && mes === hojeIso.slice(0, 7) && heraPorMes.get(mes)?.PREVISAO ? `previsão do mês ${reais(heraPorMes.get(mes)!.PREVISAO)}` : doMes ? `preço médio da peça ${reais(doMes.preco_medio)}` : "por venda"}</p>
         </div>
       </section>
 
@@ -217,7 +217,7 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
             ) : <p className="fx-sem-grafico">Assim que entrar a primeira venda no caixa, ela aparece aqui.</p>}
           </section>
         )}
-        {temHera && (
+        {temHera && totalFormasMes > 0 && (
           <section className={`painel ${mes === hojeIso.slice(0, 7) ? "c7" : "c12"}`}>
             <div className="painel-topo"><div><h2>Formas de pagamento</h2><p>Recebido no caixa em {mesExtenso(mes)}</p></div><div className="fx-total"><strong>{reais(totalFormasMes)}</strong><span>no caixa</span></div></div>
             <ul className="fx-lista hera-formas">
