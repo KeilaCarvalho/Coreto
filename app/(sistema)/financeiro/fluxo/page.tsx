@@ -109,6 +109,14 @@ export default async function PaginaFluxo({ searchParams }: { searchParams: Prom
     supabase.from("fluxo_meses").select("contas_a_pagar, contas_pagas").eq("mes", mesContasRef).maybeSingle(),
     supabase.from("hera_dias").select("data, loja, faturamento, caixa, vendedoras, atualizado_em").gte("data", mesRef).lte("data", periodo[periodo.length - 1] ?? data),
   ]);
+  // Pix parcelado = contas a receber em aberto no Conta Azul (vem sozinho no lançamento de hoje em diante).
+  const { data: receberR } = data >= hojeSP() ? await supabase.from("contas_receber").select("em_aberto").gt("em_aberto", 0) : { data: null };
+  const pixParcelado = receberR ? Math.round(receberR.reduce((t, r) => t + Number(r.em_aberto), 0) * 100) / 100 : null;
+  const comPix = (l: LinhaValor[]): LinhaValor[] => {
+    if (pixParcelado == null) return l;
+    const i = l.findIndex((x) => x.nome.trim().toUpperCase() === "PIX PARCELADO");
+    return i < 0 ? [...l, { nome: "PIX PARCELADO", valor: pixParcelado }] : l.map((x, j) => (j === i ? { ...x, valor: pixParcelado } : x));
+  };
   // HeraDash: vendas de cada dia do período e o acumulado do mês até o último dia de venda.
   const heraDias = (heraR ?? []) as DiaHera[];
   const heraFluxo: HeraFluxo | null = periodo.length && periodo.every((d) => heraDias.some((h) => h.data === d)) ? {
@@ -157,13 +165,13 @@ export default async function PaginaFluxo({ searchParams }: { searchParams: Prom
     ...salvoDados,
     // Dia só com as vendas do robô: bancos e a receber partem do último dia lançado.
     saldos: comPadrao(salvoDados.saldos.length ? salvoDados.saldos : zerado(lerLinhas(anterior?.saldos))),
-    aReceber: salvoDados.aReceber.length || completo ? salvoDados.aReceber : lerLinhas(anterior?.a_receber),
+    aReceber: comPix(salvoDados.aReceber.length || completo ? salvoDados.aReceber : lerLinhas(anterior?.a_receber)),
     vendasDia: ordemFormas([...salvoDados.vendasDia, ...formas.filter((f) => !salvoDados.vendasDia.some((v) => v.nome === f)).map((nome) => ({ nome, valor: 0, dias: periodo.map(() => 0) }))]),
   } : {
     data, diasVenda: periodo,
     vendasDia: formas.map((nome) => ({ nome, valor: 0, dias: periodo.map(() => 0) })),
     saldos: comPadrao(zerado(lerLinhas(anterior?.saldos))),
-    aReceber: lerLinhas(anterior?.a_receber),
+    aReceber: comPix(lerLinhas(anterior?.a_receber)),
     observacao: "",
     vendasMes: lerLinhas(mes?.vendas),
     vendedoras: mes ? lerLinhas(mes.vendedoras) : (vendedorasR ?? []).map((v) => ({ nome: v.apelido || v.nome, valor: 0 })),
