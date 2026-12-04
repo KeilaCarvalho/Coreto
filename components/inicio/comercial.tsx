@@ -14,7 +14,7 @@ const primeiro = (s: string) => nomeBonito(s.split(" ")[0] ?? s);
 type Dia = { data: string; faturamento: number; caixa: ParHera[] | null; vendedoras: ParHera[] | null };
 type Mes = { mes: string; metricas: MetricasHera | null; vendedoras: ParHera[] | null; produtos: ProdutoHera[] | null };
 type Regra = { pessoa_id: string; nome: string; nome_vendas: string | null; percentual: number };
-type Aniv = { id: string; nome: string; telefone: string | null; dia: string };
+type Aniv = { id: string; nome: string; telefone: string | null; dia: string; vendedora: string | null };
 
 function Cartao({ titulo, icone, valor, nota, selo, href }: { titulo: string; icone: NomeIcone; valor: string; nota?: string; selo?: { texto: string; tipo: "sobe" | "desce" | "" }; href?: string }) {
   const corpo = (
@@ -208,7 +208,7 @@ export async function InicioComercial({ nome, mesPedido, veProducao }: { nome: s
             <ul className="ini-aniv">
               {anivHoje.slice(0, 8).map((a) => {
                 const link = zap(a.telefone);
-                return <li key={a.id}><Icone nome="bolo" /><span>{nomeBonito(a.nome)}</span>{link && <a className="botao whatsapp pequeno" href={link} target="_blank" rel="noopener noreferrer"><Icone nome="whatsapp" />Parabéns</a>}</li>;
+                return <li key={a.id}><Icone nome="bolo" /><span>{nomeBonito(a.nome)}{a.vendedora && <small className="mini"> · {a.vendedora}</small>}</span>{link && <a className="botao whatsapp pequeno" href={link} target="_blank" rel="noopener noreferrer"><Icone nome="whatsapp" />Parabéns</a>}</li>;
               })}
               {anivHoje.length > 8 && <li className="mini">e mais {anivHoje.length - 8} hoje</li>}
             </ul>

@@ -39,6 +39,7 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
   const hoje = hojeSP();
   const mes = hoje.slice(5, 7);
   const noventa = new Date(Date.now() - 90 * 864e5).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  const umAno = new Date(Date.now() - 365 * 864e5).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 
   // A carteira inteira (cada vendedora só recebe a dela, pelo banco) — os contadores saem daqui.
   const termo = q.trim().replace(/[%,()]/g, "");
@@ -63,7 +64,8 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
   const aniversario = (c: Cliente) => c.nascimento?.slice(5, 7) === mes;
   const filtros: Record<string, (c: Cliente) => boolean> = {
     retornos: (c) => !!c.proximo_contato && c.proximo_contato <= hoje,
-    aniversariantes: aniversario,
+    // Aniversariantes: só quem comprou nos últimos 12 meses.
+    aniversariantes: (c) => aniversario(c) && !!c.ultima_compra && c.ultima_compra >= umAno,
     nao_contatadas: (c) => c.etapa === "nao_contatada",
     sumidas: (c) => !!c.ultima_compra && c.ultima_compra < noventa,
     todas: () => true,
@@ -73,6 +75,10 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
   if (visao === "retornos") lista = lista.sort((a, b) => (a.proximo_contato ?? "").localeCompare(b.proximo_contato ?? ""));
   if (visao === "aniversariantes") lista = lista.sort((a, b) => (a.nascimento ?? "").slice(8).localeCompare((b.nascimento ?? "").slice(8)));
   const exibidas = lista.slice(0, 300);
+  // Vendedora de cada cliente: a da carteira ou, sem carteira, quem atendeu na última compra.
+  const { data: vendR } = exibidas.length ? await supabase.rpc("clientes_vendedora", { p_ids: exibidas.map((c) => c.id) }) : { data: [] };
+  const vendDe = new Map(((vendR ?? []) as { cliente_id: string; vendedora: string | null }[]).map((v) => [v.cliente_id, v.vendedora]));
+  const mostraVend = gestao || visao === "aniversariantes";
   const conta = (v: string) => todas.filter(filtros[v]).length;
   const nomeVendedora = sessao.pessoa!.nome.split(" ")[0];
   const filtroUrl = (v: string) => `/comercial/clientes?ver=${v}${q ? `&q=${encodeURIComponent(q)}` : ""}${vendedora ? `&vendedora=${vendedora}` : ""}`;
@@ -90,7 +96,7 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
       <Suspense><AvisoDaUrl /></Suspense>
       <div className="kpis">
         <Kpi destaque titulo="Retornos para hoje" valor={numero(conta("retornos"))} nota="incluindo atrasados" href={filtroUrl("retornos")} />
-        <Kpi titulo="Aniversariantes do mês" valor={numero(conta("aniversariantes"))} nota="uma mensagem faz diferença" href={filtroUrl("aniversariantes")} />
+        <Kpi titulo="Aniversariantes do mês" valor={numero(conta("aniversariantes"))} nota="que compraram no último ano" href={filtroUrl("aniversariantes")} />
         <Kpi titulo="Não contatadas" valor={numero(conta("nao_contatadas"))} nota="ainda sem nenhum contato" href={filtroUrl("nao_contatadas")} />
         <Kpi titulo="Na carteira" valor={numero(todas.length)} nota={`${numero(conta("sumidas"))} sem comprar há 90 dias`} href={filtroUrl("todas")} />
       </div>
@@ -120,7 +126,7 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
         {exibidas.length ? (
           <div className="tabela-rolagem">
             <table className="tabela">
-              <thead><tr><th>Cliente</th><th>Contato</th>{gestao && <th>Vendedora</th>}<th>Última compra</th><th className="num">Total comprado</th><th>Etapa</th><th>Próximo contato</th></tr></thead>
+              <thead><tr><th>Cliente</th><th>Contato</th>{mostraVend && <th>Vendedora</th>}<th>Última compra</th><th className="num">Total comprado</th><th>Etapa</th><th>Próximo contato</th></tr></thead>
               <tbody>
                 {exibidas.map((c) => {
                   const e = etapa(c.etapa);
@@ -140,7 +146,7 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
                           {whats && <a className="botao whatsapp pequeno" href={whats} target="_blank" rel="noreferrer" aria-label={`WhatsApp de ${c.nome}`}><Icone nome="whatsapp" /></a>}
                         </div>
                       </td>
-                      {gestao && <td className="mini">{c.vendedora ? (c.vendedora.apelido || c.vendedora.nome) : c.vendedora_nome ? <span title="Nome do relatório ainda não ligado a ninguém da equipe">{c.vendedora_nome} ?</span> : "—"}</td>}
+                      {mostraVend && <td className="mini">{c.vendedora ? (c.vendedora.apelido || c.vendedora.nome) : vendDe.get(c.id) ? <span title="Sem carteira: quem atendeu na última compra">{vendDe.get(c.id)}</span> : "—"}</td>}
                       <td className="mini">{dataCurta(c.ultima_compra)}</td>
                       <td className="num">{reais(c.total_gasto)}<div className="mini">{numero(c.qtd_compras)} {c.qtd_compras === 1 ? "compra" : "compras"}</div></td>
                       <td><span className={`etiqueta ${e.classe}`}>{e.rotulo}</span></td>
