@@ -132,9 +132,23 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
   const ticket = qtdVendas ? valorMes / qtdVendas : 0;
   const variacao = anterior && anterior.valor_total ? ((valorMes - anterior.valor_total) / anterior.valor_total) * 100 : null;
 
-  // Gráfico do ano: últimos 12 meses do resumo
-  const ano = mensais.slice(-12);
-  const maiorMes = Math.max(0, ...ano.map((m) => m.valor_total));
+  // Ano escolhido (o do mês aberto) e o ano anterior, para comparar mês a mês.
+  const anoSel = mes.slice(0, 4);
+  const anoAnt = String(Number(anoSel) - 1);
+  const anos = [...new Set(disponiveis.map((m) => m.slice(0, 4)))].sort();
+  const valorDe = (m: string) => mensais.find((x) => x.mes === m)?.valor_total ?? null;
+  const ano = Array.from({ length: 12 }, (_, i) => {
+    const mm = String(i + 1).padStart(2, "0");
+    return { mes: `${anoSel}-${mm}`, valor_total: valorDe(`${anoSel}-${mm}`), antes: valorDe(`${anoAnt}-${mm}`) };
+  });
+  const maiorMes = Math.max(1, ...ano.flatMap((m) => [m.valor_total ?? 0, m.antes ?? 0]));
+  const totalAno = ano.reduce((t, m) => t + (m.valor_total ?? 0), 0);
+  // Comparação justa: o ano anterior só nos meses que este ano já tem.
+  const totalAntesMesmosMeses = ano.reduce((t, m) => t + (m.valor_total != null ? m.antes ?? 0 : 0), 0);
+  const varAno = totalAntesMesmosMeses ? ((totalAno - totalAntesMesmosMeses) / totalAntesMesmosMeses) * 100 : null;
+  const mesmoMesAnt = valorDe(`${anoAnt}-${mes.slice(5, 7)}`);
+  const varAnoMes = mesmoMesAnt ? ((valorMes - mesmoMesAnt) / mesmoMesAnt) * 100 : null;
+  const mesesDoAno = disponiveis.filter((m) => m.startsWith(anoSel));
 
   // Dia a dia e descontos (vendas peça a peça)
   const porDia = new Map<string, number>();
@@ -158,15 +172,21 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
         
       />
       {(temHera || sinc) && <FaixaHera quando={haQuanto(atualizadoHera ?? sinc?.fim)} erro={sinc && sinc.ok === false ? sinc.erro : null} />}
+      <nav className="abas" aria-label="Ano" style={{ marginBottom: 8, flexWrap: "wrap" }}>
+        {anos.map((a) => {
+          const alvo = disponiveis.includes(`${a}-${mes.slice(5, 7)}`) ? `${a}-${mes.slice(5, 7)}` : disponiveis.filter((m) => m.startsWith(a)).at(-1)!;
+          return <Link key={a} href={`/comercial/vendas?mes=${alvo}`} className={a === anoSel ? "ativa" : undefined}>{a}</Link>;
+        })}
+      </nav>
       <nav className="abas" aria-label="Mês" style={{ marginBottom: 16, flexWrap: "wrap" }}>
-        {disponiveis.slice(-12).map((m) => <Link key={m} href={`/comercial/vendas?mes=${m}`} className={m === mes ? "ativa" : undefined}>{nomeMes(m)}</Link>)}
+        {mesesDoAno.map((m) => <Link key={m} href={`/comercial/vendas?mes=${m}`} className={m === mes ? "ativa" : undefined}>{nomeMes(m).split("/")[0]}</Link>)}
       </nav>
 
       <section className="kpis fx-kpis">
         <div className="kpi destaque">
           <div className="kpi-topo"><span>Vendido no mês</span><span className="seta"><Icone nome="cifrao" tamanho={16} /></span></div>
           <p className="kpi-valor">{reais(valorMes)}</p>
-          <p className="kpi-nota">{variacao != null ? <b>{variacao >= 0 ? "▲" : "▼"} {Math.abs(Math.round(variacao))}%</b> : null}{variacao != null ? `vs ${nomeMes(anterior!.mes)}` : "valor total das vendas"}</p>
+          <p className="kpi-nota">{variacao != null ? <b>{variacao >= 0 ? "▲" : "▼"} {Math.abs(Math.round(variacao))}%</b> : null}{variacao != null ? `vs ${nomeMes(anterior!.mes)}` : "valor total das vendas"}{varAnoMes != null && <><br /><b>{varAnoMes >= 0 ? "▲" : "▼"} {Math.abs(Math.round(varAnoMes))}%</b> vs {nomeMes(`${anoAnt}-${mes.slice(5, 7)}`)} ({curto(mesmoMesAnt!)})</>}</p>
         </div>
         <div className="kpi">
           <div className="kpi-topo"><span>Peças vendidas</span><span className="seta"><Icone nome="catalogo" tamanho={16} /></span></div>
@@ -213,20 +233,21 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
           </section>
         )}
         <section className="painel c7">
-          <div className="painel-topo"><div><h2>Vendas mês a mês</h2><p>{ano.length ? `${nomeMes(ano[0].mes)} a ${nomeMes(ano[ano.length - 1].mes)}` : "Importe o resumo de vendas por mês"}</p></div></div>
-          {ano.length ? (
-            <>
-              <div className="fx-barras">
-                {ano.map((m) => (
-                  <Link key={m.mes} href={`/comercial/vendas?mes=${m.mes}`} className={`fx-barra ${m.valor_total === maiorMes ? "maior" : m.mes === mes ? "atual" : ""}`} title={`${nomeMes(m.mes)}: ${reais(m.valor_total)}`}>
-                    <i style={{ height: `${Math.max(4, (m.valor_total / maiorMes) * 100)}%` }} />
-                    {(m.mes === mes || m.valor_total === maiorMes) && <span className="balao" style={{ bottom: `${Math.max(4, (m.valor_total / maiorMes) * 100)}%` }}>{curto(m.valor_total)}</span>}
-                  </Link>
-                ))}
-              </div>
-              <div className="fx-eixo">{ano.map((m) => <span key={m.mes}>{nomeMes(m.mes)}</span>)}</div>
-            </>
-          ) : <p className="fx-sem-grafico">Sem o relatório “Evolução de vendas” ainda.</p>}
+          <div className="painel-topo">
+            <div><h2>Vendas mês a mês · {anoSel}</h2><p>{anos.includes(anoAnt) ? <>Barra cinza: o mesmo mês de {anoAnt}</> : "Cada barra é um mês"}</p></div>
+            <div className="fx-total"><strong>{reais(totalAno)}</strong><span>{varAno != null ? `${varAno >= 0 ? "▲" : "▼"} ${Math.abs(Math.round(varAno))}% vs ${anoAnt} (mesmos meses)` : `no ano`}</span></div>
+          </div>
+          <div className="fx-barras vd-anos">
+            {ano.map((m) => (
+              <Link key={m.mes} href={m.valor_total != null ? `/comercial/vendas?mes=${m.mes}` : "#"} aria-disabled={m.valor_total == null} className={`fx-barra ${m.mes === mes ? "atual" : ""}`}
+                title={`${nomeMes(m.mes)}: ${m.valor_total != null ? reais(m.valor_total) : "—"}${m.antes != null ? ` · ${anoAnt}: ${reais(m.antes)}` : ""}`}>
+                {m.antes != null && <b className="vd-antes" style={{ height: `${Math.max(2, (m.antes / maiorMes) * 100)}%` }} />}
+                {m.valor_total != null && <i style={{ height: `${Math.max(3, (m.valor_total / maiorMes) * 100)}%` }} />}
+                {m.mes === mes && m.valor_total != null && <span className="balao" style={{ bottom: `${Math.max(4, (m.valor_total / maiorMes) * 100)}%` }}>{curto(m.valor_total)}</span>}
+              </Link>
+            ))}
+          </div>
+          <div className="fx-eixo">{ano.map((m) => <span key={m.mes}>{nomeMes(m.mes).split("/")[0]}</span>)}</div>
         </section>
 
         <section className="painel c5">
