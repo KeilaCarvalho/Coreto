@@ -186,3 +186,50 @@ export async function atualizarHera(): Promise<{ ok: boolean; mensagem: string }
   if (r?.pulado) return { ok: true, mensagem: "Os números acabaram de ser atualizados." };
   return r?.ok ? { ok: true, mensagem: "Números do HeraDash atualizados." } : { ok: false, mensagem: r?.erro ?? "O HeraDash não respondeu." };
 }
+
+/* ---------- CRM ---------- */
+const MOTIVOS: Record<string, string> = {
+  retorno: "Retorno", aniversario: "Parabéns de aniversário", pos_venda: "Pós-venda", reativar: "Reativação", campanha: "Lançamento",
+};
+
+/** Um toque: registra que a vendedora chamou a cliente (WhatsApp) e, se quiser, marca o próximo retorno. */
+export async function contatoRapido(dados: FormData) {
+  const cliente = texto(dados, "cliente_id");
+  const motivo = texto(dados, "motivo");
+  const dias = Number(texto(dados, "retorno_dias") || 0);
+  const campanha = Number(texto(dados, "campanha_id") || 0);
+  if (!uuid.test(cliente) || !MOTIVOS[motivo]) return;
+  const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  const prox = dias > 0 && dias <= 365 ? new Date(Date.now() + dias * 864e5).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }) : null;
+  const supabase = await supabaseServidor();
+  const { data: atual } = await supabase.from("clientes").select("etapa").eq("id", cliente).maybeSingle();
+  const etapaNova = !atual || atual.etapa === "nao_contatada" ? "primeiro_contato"
+    : atual.etapa === "primeiro_contato" ? "segundo_contato" : atual.etapa === "venda_realizada" || atual.etapa === "respondeu" ? atual.etapa : "aguardando_retorno";
+  await supabase.from("cliente_contatos").insert({
+    cliente_id: cliente, etapa: etapaNova, nota: `${MOTIVOS[motivo]} pelo WhatsApp`, contatado_em: hoje, proximo_contato: prox,
+    motivo, campanha_id: campanha > 0 ? campanha : null,
+  });
+  revalidatePath("/comercial/clientes");
+}
+
+/** Lançamento (campanha): mensagem que vai para as clientes que compraram nos últimos N meses. */
+export async function salvarCampanha(_: EstadoAcao, dados: FormData): Promise<EstadoAcao> {
+  const nome = texto(dados, "nome"), mensagem = texto(dados, "mensagem");
+  const meses = Number(texto(dados, "meses") || 12), valorMin = Number(texto(dados, "valor_min").replace(/\./g, "").replace(",", ".") || 0);
+  if (nome.length < 2) return { erro: "Dê um nome ao lançamento." };
+  if (mensagem.length < 5) return { erro: "Escreva a mensagem." };
+  if (!(meses >= 1 && meses <= 60)) return { erro: "Meses entre 1 e 60." };
+  const supabase = await supabaseServidor();
+  const { data, error } = await supabase.from("crm_campanhas").insert({ nome, mensagem, meses, valor_min: valorMin >= 0 ? valorMin : 0 }).select("id").single();
+  if (error) return { erro: mensagemBanco(error.message) };
+  revalidatePath("/comercial/clientes");
+  redirect(`/comercial/clientes?ver=lancamentos&campanha=${data.id}`);
+}
+
+export async function encerrarCampanha(dados: FormData) {
+  const id = Number(texto(dados, "id"));
+  if (!(id > 0)) return;
+  const supabase = await supabaseServidor();
+  await supabase.from("crm_campanhas").update({ ativa: false }).eq("id", id);
+  revalidatePath("/comercial/clientes");
+}

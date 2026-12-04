@@ -8,8 +8,8 @@ import { Kpi } from "@/components/painel";
 import { BotaoEnviar, FormAcao } from "@/components/form-acao";
 import { AvisoDaUrl, CancelarJanela, JanelaLateral } from "@/components/janela-lateral";
 import { CamposCliente } from "@/components/campos-cliente";
-import { criarCliente } from "../acoes";
-import { etapa, linkWhats, primeiroNome, telefoneBonito, ETAPAS } from "@/lib/clientes";
+import { contatoRapido, criarCliente, encerrarCampanha, salvarCampanha } from "../acoes";
+import { linkWhats, primeiroNome, telefoneBonito, ETAPAS } from "@/lib/clientes";
 import { dataCurta, numero, reais } from "@/lib/formatos";
 
 export const metadata = { title: "Clientes" };
@@ -21,43 +21,73 @@ type Cliente = {
 };
 
 const VISOES = [
-  { valor: "retornos", rotulo: "Retornos de hoje" },
-  { valor: "aniversariantes", rotulo: "Aniversariantes do mês" },
-  { valor: "nao_contatadas", rotulo: "Não contatadas" },
-  { valor: "sumidas", rotulo: "Sem comprar há 90 dias" },
+  { valor: "hoje", rotulo: "Hoje" },
+  { valor: "aniversariantes", rotulo: "Aniversariantes" },
+  { valor: "sumidas", rotulo: "Reativar" },
+  { valor: "lancamentos", rotulo: "Lançamentos" },
+  { valor: "carteira", rotulo: "Carteira" },
   { valor: "todas", rotulo: "Todas" },
 ];
+const MOTIVO: Record<string, { rotulo: string; classe: string; retorno: number }> = {
+  retorno: { rotulo: "Retorno", classe: "alerta", retorno: 7 },
+  aniversario: { rotulo: "Aniversário", classe: "ok", retorno: 0 },
+  pos_venda: { rotulo: "Pós-venda", classe: "info", retorno: 0 },
+  reativar: { rotulo: "Reativar", classe: "neutra", retorno: 15 },
+};
+type ItemHoje = Cliente & { motivo: string; detalhe: string };
+type Resumo = { vendedora_id: string | null; vendedora: string; clientes: number; compraram_ano: number; total_ano: number; contatos_mes: number; atrasados: number;
+  nao_contatada: number; em_contato: number; respondeu: number; comprou: number; sem_retorno: number };
+type Campanha = { id: number; nome: string; mensagem: string; meses: number; valor_min: number; ativa: boolean; criada_em: string };
 
 const hojeSP = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 
-export default async function Clientes({ searchParams }: { searchParams: Promise<{ ver?: string; q?: string; vendedora?: string }> }) {
+export default async function Clientes({ searchParams }: { searchParams: Promise<{ ver?: string; q?: string; vendedora?: string; campanha?: string }> }) {
   const sessao = await exigir("comercial");
-  const { ver = "retornos", q = "", vendedora = "" } = await searchParams;
+  const { ver = "hoje", q = "", vendedora = "", campanha: campSel = "" } = await searchParams;
   const supabase = await supabaseServidor();
   const gestao = sessao.pode("comercial", "aprovar");
   const hoje = hojeSP();
   const mes = hoje.slice(5, 7);
 
-  // Uma ida ao banco: contagens de cada aba e só a lista da aba aberta (cada vendedora só vê a carteira dela).
+  const visao = VISOES.some((v) => v.valor === ver) ? ver : "hoje";
   const termo = q.trim().replace(/[%,()]/g, "");
-  const [{ data: painelR }, { data: vendedorasR }] = await Promise.all([
-    supabase.rpc("clientes_painel", { p_ver: ver, p_vendedora: gestao ? vendedora : "", p_q: termo, p_limite: 300 }),
+  const vend = gestao ? vendedora : "";
+  const listaVisao = visao === "aniversariantes" || visao === "sumidas" || visao === "todas" ? visao : "nenhuma";
+  const [{ data: painelR }, { data: vendedorasR }, { data: hojeR }, { data: resumoR }, { data: campR }] = await Promise.all([
+    supabase.rpc("clientes_painel", { p_ver: listaVisao, p_vendedora: vend, p_q: termo, p_limite: 300 }),
     gestao ? supabase.from("pessoas").select("id, nome, apelido").eq("e_vendedora", true).is("arquivado_em", null).order("nome") : Promise.resolve({ data: [] }),
+    supabase.rpc("crm_hoje", { p_vendedora: vend }),
+    visao === "carteira" ? supabase.rpc("crm_resumo") : Promise.resolve({ data: [] }),
+    supabase.from("crm_campanhas").select("id, nome, mensagem, meses, valor_min, ativa, criada_em").eq("ativa", true).order("criada_em", { ascending: false }),
   ]);
   const painel = (painelR ?? { contagens: {}, total: 0, lista: [] }) as { contagens: Record<string, number>; total: number; lista: Cliente[] };
-  const visao = VISOES.some((v) => v.valor === ver) ? ver : "retornos";
-  const exibidas = painel.lista;
-  const conta = (v: string) => Number(painel.contagens[v] ?? 0);
+  const ordemMotivo = ["retorno", "aniversario", "pos_venda", "reativar"];
+  const itensHoje = ((hojeR ?? []) as ItemHoje[]).sort((x, y) => ordemMotivo.indexOf(x.motivo) - ordemMotivo.indexOf(y.motivo) || x.nome.localeCompare(y.nome));
+  const campanhas = (campR ?? []) as Campanha[];
+  const campanha = campanhas.find((c) => String(c.id) === campSel) ?? campanhas[0] ?? null;
+  const { data: campCliR } = visao === "lancamentos" && campanha ? await supabase.rpc("crm_campanha_clientes", { p_campanha: campanha.id, p_vendedora: vend }) : { data: [] };
+  const campClientes = (campCliR ?? []) as Cliente[];
+  const resumo = ((resumoR ?? []) as Resumo[]);
+  const exibidas = visao === "hoje" ? itensHoje : visao === "lancamentos" ? campClientes : painel.lista;
+  const conta = (v: string) => v === "hoje" ? itensHoje.length : v === "lancamentos" ? campanhas.length : Number(painel.contagens[v] ?? 0);
   const totalCarteira = conta("todas");
   const aniversario = (c: Cliente) => c.nascimento?.slice(5, 7) === mes;
   const nomeVendedora = sessao.pessoa!.nome.split(" ")[0];
   const filtroUrl = (v: string) => `/comercial/clientes?ver=${v}${q ? `&q=${encodeURIComponent(q)}` : ""}${vendedora ? `&vendedora=${vendedora}` : ""}`;
+  const mensagemPara = (c: Cliente, motivo: string) => {
+    const n = primeiroNome(c.nome);
+    if (motivo === "campanha" && campanha) return campanha.mensagem.replace(/\{nome\}/gi, n);
+    if (motivo === "aniversario" || (motivo === "lista" && aniversario(c))) return `Oi, ${n}! Aqui é a ${nomeVendedora}, da Coreto. Feliz aniversário! 🎉 Separei um presente para você aqui na loja, vem buscar!`;
+    if (motivo === "pos_venda") return `Oi, ${n}! Aqui é a ${nomeVendedora}, da Coreto. Tudo bem? Passando para saber se você gostou das peças! 💛`;
+    if (motivo === "reativar" || (motivo === "lista" && visao === "sumidas")) return `Oi, ${n}! Aqui é a ${nomeVendedora}, da Coreto. Que saudade! Chegaram novidades que têm a sua cara, quer que eu te mande?`;
+    return `Oi, ${n}! Aqui é a ${nomeVendedora}, da Coreto. Tudo bem?`;
+  };
 
   return (
     <>
       <Cabecalho
-        titulo={gestao ? "Clientes" : "Minhas clientes"}
-        descricao={gestao ? "A carteira de cada vendedora, com retornos, aniversariantes e histórico de contatos." : "Sua carteira: quem chamar hoje, aniversariantes e o histórico de cada cliente."}
+        titulo={gestao ? "CRM · Clientes" : "Minhas clientes"}
+        descricao={gestao ? "Quem cada vendedora deve chamar hoje, aniversariantes, reativação, lançamentos e a carteira de cada uma." : "Quem chamar hoje, aniversariantes, reativação e lançamentos da sua carteira."}
         acoes={<>
           
           {sessao.pode("comercial", "criar") && <Link className="botao" href={`${filtroUrl(visao)}&nova=1`} scroll={false}><Icone nome="mais" />Nova cliente</Link>}
@@ -65,67 +95,133 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
       />
       <Suspense><AvisoDaUrl /></Suspense>
       <div className="kpis cl-kpis">
-        <Kpi destaque titulo="Retornos para hoje" valor={numero(conta("retornos"))} nota="incluindo atrasados" href={filtroUrl("retornos")} />
+        <Kpi destaque titulo="Para chamar hoje" valor={numero(itensHoje.length)} nota="retornos, aniversários, pós-venda e reativação" href={filtroUrl("hoje")} />
         <Kpi titulo="Aniversariantes do mês" valor={numero(conta("aniversariantes"))} nota="que compraram no último ano" href={filtroUrl("aniversariantes")} />
-        <Kpi titulo="Não contatadas" valor={numero(conta("nao_contatadas"))} nota="ainda sem nenhum contato" href={filtroUrl("nao_contatadas")} />
-        <Kpi titulo="Na carteira" valor={numero(totalCarteira)} nota={`${numero(conta("sumidas"))} sem comprar há 90 dias`} href={filtroUrl("todas")} />
+        <Kpi titulo="Para reativar" valor={numero(conta("sumidas"))} nota="sem comprar há 90 dias" href={filtroUrl("sumidas")} />
+        <Kpi titulo="Na carteira" valor={numero(totalCarteira)} nota={gestao ? "clientes ativas" : "suas clientes"} href={filtroUrl("todas")} />
       </div>
 
       <section className="painel">
-        <div className="painel-topo">
-          <nav className="abas" aria-label="Filtrar clientes">
-            {VISOES.map((v) => (
+        <div className="painel-topo cl-topo">
+          <nav className="abas cl-abas" aria-label="CRM">
+            {VISOES.filter((v) => v.valor !== "carteira" || gestao).map((v) => (
               <Link key={v.valor} href={filtroUrl(v.valor)} className={visao === v.valor ? "ativa" : undefined} aria-current={visao === v.valor ? "page" : undefined}>
-                {v.rotulo}<span className="contador">{conta(v.valor)}</span>
+                {v.rotulo}{v.valor !== "carteira" && <span className="contador">{conta(v.valor)}</span>}
               </Link>
             ))}
           </nav>
-          <form role="search" className="filtros">
-            <input type="hidden" name="ver" value={visao} />
-            {gestao && (
-              <select className="entrada" name="vendedora" defaultValue={vendedora} aria-label="Vendedora" style={{ minWidth: 160 }}>
-                <option value="">Todas as vendedoras</option>
-                {((vendedorasR ?? []) as { id: string; nome: string; apelido: string | null }[]).map((v) => <option key={v.id} value={v.id}>{v.apelido || v.nome}</option>)}
-                <option value="sem">Sem vendedora</option>
-              </select>
-            )}
-            <input className="entrada" name="q" defaultValue={q} placeholder="Nome, telefone ou código" aria-label="Buscar cliente" />
-            <button className="botao leve pequeno" type="submit"><Icone nome="busca" />Buscar</button>
-          </form>
+          {visao !== "carteira" && (
+            <form role="search" className="filtros cl-filtros">
+              <input type="hidden" name="ver" value={visao} />
+              {gestao && (
+                <select className="entrada" name="vendedora" defaultValue={vendedora} aria-label="Vendedora">
+                  <option value="">Todas as vendedoras</option>
+                  {((vendedorasR ?? []) as { id: string; nome: string; apelido: string | null }[]).map((v) => <option key={v.id} value={v.id}>{v.apelido || v.nome}</option>)}
+                  <option value="sem">Sem vendedora</option>
+                </select>
+              )}
+              {(visao === "aniversariantes" || visao === "sumidas" || visao === "todas") && <input className="entrada" name="q" defaultValue={q} placeholder="Nome ou telefone" aria-label="Buscar cliente" />}
+              <button className="botao leve pequeno" type="submit"><Icone nome="busca" />Filtrar</button>
+            </form>
+          )}
         </div>
-        {exibidas.length ? (
+
+        {visao === "lancamentos" && (
+          <div className="cl-camp">
+            <div className="cl-camp-lista">
+              {campanhas.map((c) => <Link key={c.id} href={`${filtroUrl("lancamentos")}&campanha=${c.id}`} className={`cl-camp-chip ${campanha?.id === c.id ? "ativa" : ""}`}>{c.nome}</Link>)}
+              {gestao && (
+                <details className="cl-camp-nova">
+                  <summary className="botao leve pequeno"><Icone nome="mais" />Novo lançamento</summary>
+                  <FormAcao acao={salvarCampanha} className="cl-camp-form">
+                    <div className="campo"><label htmlFor="cn">Nome</label><input id="cn" name="nome" placeholder="Ex.: Coleção Verão 27" required /></div>
+                    <div className="campo"><label htmlFor="cm">Mensagem</label><textarea id="cm" name="mensagem" rows={3} required defaultValue={"Oi, {nome}! Chegou a coleção nova da Coreto e lembrei de você 💛 Quer que eu te mande as fotos?"} /><small className="mini">Use {"{nome}"} para o primeiro nome da cliente.</small></div>
+                    <div className="cl-camp-linha">
+                      <div className="campo"><label htmlFor="cmes">Compraram nos últimos</label><select id="cmes" name="meses" defaultValue="12"><option value="3">3 meses</option><option value="6">6 meses</option><option value="12">12 meses</option><option value="24">24 meses</option></select></div>
+                      <div className="campo"><label htmlFor="cv">Gastaram pelo menos (R$)</label><input id="cv" name="valor_min" inputMode="decimal" placeholder="0" /></div>
+                    </div>
+                    <BotaoEnviar enviando="Criando…">Criar lançamento</BotaoEnviar>
+                  </FormAcao>
+                </details>
+              )}
+            </div>
+            {campanha ? (
+              <div className="cl-camp-info">
+                <p><b>{campanha.nome}</b> · clientes que compraram nos últimos {campanha.meses} meses{campanha.valor_min > 0 ? ` e gastaram ${reais(campanha.valor_min)} ou mais` : ""}. Faltam <b>{numero(campClientes.length)}</b>{campClientes.length >= 300 ? "+" : ""} para receber.</p>
+                {gestao && <form action={encerrarCampanha}><input type="hidden" name="id" value={campanha.id} /><button className="botao-link perigo" type="submit">Encerrar lançamento</button></form>}
+              </div>
+            ) : <p className="painel-corpo mini">{gestao ? "Crie um lançamento para avisar as clientes de uma coleção nova." : "Nenhum lançamento ativo agora."}</p>}
+          </div>
+        )}
+
+        {visao === "carteira" ? (
+          <div className="tabela-rolagem">
+            <table className="tabela">
+              <thead><tr><th>Vendedora</th><th className="num">Clientes</th><th className="num">Compraram no ano</th><th className="num">Vendido no ano</th><th className="num">Contatos no mês</th><th className="num">Retornos atrasados</th><th>Funil</th></tr></thead>
+              <tbody>
+                {resumo.map((r) => {
+                  const tot = Math.max(1, r.clientes);
+                  return (
+                    <tr key={r.vendedora_id ?? "sem"}>
+                      <td><Link className="linha-link" href={`/comercial/clientes?ver=todas&vendedora=${r.vendedora_id ?? "sem"}`}>{r.vendedora}</Link></td>
+                      <td className="num">{numero(r.clientes)}</td>
+                      <td className="num">{numero(r.compraram_ano)}</td>
+                      <td className="num">{reais(Number(r.total_ano))}</td>
+                      <td className="num">{numero(r.contatos_mes)}</td>
+                      <td className={`num ${r.atrasados ? "atrasado" : ""}`}>{numero(r.atrasados)}</td>
+                      <td>
+                        <div className="cl-funil" title={`Não contatada ${r.nao_contatada} · Em contato ${r.em_contato} · Respondeu ${r.respondeu} · Comprou ${r.comprou} · Sem retorno ${r.sem_retorno}`}>
+                          <i className="f0" style={{ width: `${(r.nao_contatada / tot) * 100}%` }} /><i className="f1" style={{ width: `${(r.em_contato / tot) * 100}%` }} />
+                          <i className="f2" style={{ width: `${(r.respondeu / tot) * 100}%` }} /><i className="f3" style={{ width: `${(r.comprou / tot) * 100}%` }} /><i className="f4" style={{ width: `${(r.sem_retorno / tot) * 100}%` }} />
+                        </div>
+                        <small className="mini">{numero(r.em_contato)} em contato · {numero(r.respondeu)} responderam · {numero(r.comprou)} compraram</small>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <p className="painel-corpo mini">A cliente fica com a vendedora que a atendeu por último; a comissão continua de quem vendeu no mês. Funil: <span className="cl-leg f0" /> não contatada <span className="cl-leg f1" /> em contato <span className="cl-leg f2" /> respondeu <span className="cl-leg f3" /> comprou <span className="cl-leg f4" /> sem retorno.</p>
+          </div>
+        ) : exibidas.length ? (
           <div className="cl-lista">
-            <div className="cl-cab" aria-hidden="true"><span>Cliente</span><span>Vendedora</span><span>Última compra</span><span>Total comprado</span><span>Etapa</span><span>Próximo contato</span><span /></div>
             {exibidas.map((c) => {
-              const e = etapa(c.etapa);
-              const msg = aniversario(c)
-                ? `Oi, ${primeiroNome(c.nome)}! Aqui é a ${nomeVendedora}, da Coreto. Feliz aniversário! 🎉`
-                : `Oi, ${primeiroNome(c.nome)}! Aqui é a ${nomeVendedora}, da Coreto. Tudo bem?`;
-              const whats = linkWhats(c.telefone, msg);
-              const atrasado = !!c.proximo_contato && c.proximo_contato < hoje;
+              const item = c as ItemHoje;
+              const motivo = visao === "hoje" ? item.motivo : visao === "lancamentos" ? "campanha" : "lista";
+              const m = MOTIVO[motivo];
+              const whats = linkWhats(c.telefone, mensagemPara(c, motivo));
+              const motivoContato = motivo === "lista" ? (visao === "aniversariantes" ? "aniversario" : visao === "sumidas" ? "reativar" : "retorno") : motivo;
               return (
-                <div key={c.id} className="cl-linha">
+                <div key={c.id} className="cl-linha cl-crm">
                   <Link className="cl-quem" href={`/comercial/clientes/${c.id}`}>
                     <b>{c.nome}</b>
-                    <small>{[aniversario(c) && c.nascimento ? `🎂 ${dataCurta(c.nascimento).slice(0, 5)}` : null, telefoneBonito(c.telefone), c.cidade].filter(Boolean).join(" · ") || " "}</small>
+                    <small>{[m ? null : aniversario(c) && c.nascimento ? `🎂 ${dataCurta(c.nascimento).slice(0, 5)}` : null, telefoneBonito(c.telefone), c.vendedora ? `de ${c.vendedora}` : null].filter(Boolean).join(" · ") || " "}</small>
                   </Link>
-                  <span className="cl-v" data-r="Vendedora">{c.vendedora ? <span title={c.carteira ? "Da carteira" : "Quem atendeu na última compra"}>{c.vendedora}</span> : "—"}</span>
-                  <span className="cl-v" data-r="Última compra">{dataCurta(c.ultima_compra)}</span>
-                  <span className="cl-v cl-num" data-r="Comprou">{reais(c.total_gasto)}<small>{numero(c.qtd_compras)} {c.qtd_compras === 1 ? "compra" : "compras"}</small></span>
-                  <span className="cl-v cl-etapa"><span className={`etiqueta ${e.classe}`}>{e.rotulo}</span></span>
-                  <span className={`cl-v ${atrasado ? "atrasado" : ""}`} data-r="Retorno">{c.proximo_contato ? (c.proximo_contato === hoje ? <strong>Hoje</strong> : dataCurta(c.proximo_contato)) : "—"}</span>
-                  <span className="cl-acao">{whats && <a className="botao whatsapp pequeno" href={whats} target="_blank" rel="noreferrer" aria-label={`WhatsApp de ${c.nome}`}><Icone nome="whatsapp" /></a>}</span>
+                  <span className="cl-motivo">
+                    {m && <span className={`etiqueta ${m.classe}`}>{m.rotulo}</span>}
+                    <small>{m ? item.detalhe : c.ultima_compra ? `última compra ${dataCurta(c.ultima_compra)}` : "sem compra"} · {reais(c.total_gasto)}</small>
+                  </span>
+                  <span className="cl-acoes">
+                    {whats && <a className="botao whatsapp pequeno" href={whats} target="_blank" rel="noreferrer" aria-label={`WhatsApp de ${c.nome}`}><Icone nome="whatsapp" /><span className="cl-txt">Chamar</span></a>}
+                    {sessao.pode("comercial", "criar") && (
+                      <form action={contatoRapido}>
+                        <input type="hidden" name="cliente_id" value={c.id} />
+                        <input type="hidden" name="motivo" value={motivoContato} />
+                        {motivo === "campanha" && campanha && <input type="hidden" name="campanha_id" value={campanha.id} />}
+                        <input type="hidden" name="retorno_dias" value={MOTIVO[motivoContato]?.retorno ?? 0} />
+                        <button className="botao leve pequeno" type="submit" title="Marcar que já chamei"><Icone nome="certo" /><span className="cl-txt">Feito</span></button>
+                      </form>
+                    )}
+                  </span>
                 </div>
               );
             })}
-            {painel.total > exibidas.length && <p className="painel-corpo mini">Mostrando {numero(exibidas.length)} de {numero(painel.total)}. Use a busca para achar uma cliente.</p>}
+            {visao !== "hoje" && visao !== "lancamentos" && painel.total > exibidas.length && <p className="painel-corpo mini">Mostrando {numero(exibidas.length)} de {numero(painel.total)}. Use a busca para achar uma cliente.</p>}
           </div>
         ) : (
           <Vazio
-            titulo={totalCarteira ? "Ninguém nesta lista" : "A carteira está vazia"}
-            texto={totalCarteira ? (visao === "retornos" ? "Nenhum retorno marcado para hoje. Quando registrar um contato, escolha a data do próximo." : "Nenhuma cliente neste filtro.")
-              : gestao ? "Importe os relatórios do sistema de vendas ou a carteira do sistema antigo." : "Suas clientes aparecem aqui quando a gestão importar os relatórios. Você também pode cadastrar uma cliente."}>
-            
+            titulo={visao === "hoje" ? "Tudo em dia por hoje" : visao === "lancamentos" ? (campanha ? "Todas já receberam" : "Nenhum lançamento") : "Ninguém nesta lista"}
+            texto={visao === "hoje" ? "Ninguém para chamar agora. Amanhã aparecem os novos aniversários, pós-vendas e retornos." : "Nenhuma cliente neste filtro."}>
           </Vazio>
         )}
       </section>
