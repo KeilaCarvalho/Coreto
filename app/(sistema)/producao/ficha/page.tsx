@@ -72,10 +72,10 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
   }
   const opsLancar: OpParaLancar[] = ((opsR ?? []) as OpAberta[]).map((o) => {
     const ja = lancado.get(o.id);
-    const corte = (o.grade ?? []).map((g) => ({ cor: g.cor, q: Object.fromEntries(Object.entries(g.q).map(([t, v]) => [t, n(v)]).filter(([, v]) => Number(v) > 0)) }));
+    const corte: { cor: string; q: Record<string, number> }[] = (o.grade ?? []).map((g) => ({ cor: g.cor, q: Object.fromEntries(Object.entries(g.q).map(([t, v]) => [t, n(v)]).filter(([, v]) => Number(v) > 0)) }));
     const falta = corte.map((g) => {
       const j = ja?.get(g.cor.trim().toLowerCase()) ?? {};
-      return { cor: g.cor, q: Object.fromEntries(Object.entries(g.q).map(([t, v]) => [t, Math.max(0, Number(v) - n(j[t]))]).filter(([, v]) => Number(v) > 0)) };
+      return { cor: g.cor, q: Object.fromEntries(Object.entries(g.q).map(([t, v]) => [t, Math.max(0, Number(v) - n(j[t]))]).filter(([, v]) => Number(v) > 0)) as Record<string, number> };
     }).filter((g) => Object.keys(g.q).length);
     const tams = o.tamanhos?.length ? o.tamanhos : [...new Set(corte.flatMap((g) => Object.keys(g.q)))].sort((a, b) => ordemTam(a) - ordemTam(b));
     return { id: o.id, numero: o.numero, parte: o.parte, titulo: o.titulo, faccao: o.faccao, valor: o.valor_unitario == null ? null : n(o.valor_unitario), tamanhos: tams, falta,
