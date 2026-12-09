@@ -29,7 +29,7 @@ export default async function Insumos({ searchParams }: { searchParams: Promise<
   const supabase = await supabaseServidor();
 
   const [{ data: insR, error: erroTabela }, { data: notasR }] = await Promise.all([
-    supabase.from("insumos").select("id, nome, tipo, unidade, ultimo_preco, ultimo_preco_em, ultimo_fornecedor").is("arquivado_em", null).order("nome"),
+    supabase.from("insumos").select("id, nome, tipo, unidade, ultimo_preco, ultimo_preco_em, ultimo_fornecedor, gramatura").is("arquivado_em", null).order("nome"),
     supabase.from("notas_compra").select("id, numero, fornecedor, sem_nota, arquivo, emitida_em, valor_total, observacao, criado_em, nota_compra_itens(count)").order("emitida_em", { ascending: false }).order("criado_em", { ascending: false }).limit(200),
   ]);
   const insumos = (insR ?? []) as Insumo[];
@@ -163,7 +163,7 @@ export default async function Insumos({ searchParams }: { searchParams: Promise<
         <Suspense>
           <JanelaLateral param="insumo" valor={insumoAberto.id} titulo={insumoAberto.nome} subtitulo={`${TIPO[insumoAberto.tipo]} · preço por ${insumoAberto.unidade}`}>
             <details className="bloco-janela editar-item">
-              <summary><Icone nome="lapis" />Editar item<small>nome, tipo e unidade</small></summary>
+              <summary><Icone nome="lapis" />Editar item<small>nome, tipo, unidade e gramatura</small></summary>
               <FormAcao acao={editarInsumo}>
                 <input type="hidden" name="id" value={insumoAberto.id} />
                 <div className="campos duas" style={{ marginTop: 12 }}>
@@ -172,13 +172,14 @@ export default async function Insumos({ searchParams }: { searchParams: Promise<
                     <select id="ed-tipo" name="tipo" defaultValue={insumoAberto.tipo}><option value="tecido">Tecido</option><option value="aviamento">Aviamento</option><option value="outro">Outro</option></select>
                   </div>
                   <div className="campo"><label htmlFor="ed-unidade">Unidade</label><input id="ed-unidade" name="unidade" defaultValue={insumoAberto.unidade} required placeholder="m, un, kg" /></div>
+                  <div className="campo"><label htmlFor="ed-gramatura">Gramatura (g/m²)</label><input id="ed-gramatura" name="gramatura" inputMode="numeric" defaultValue={insumoAberto.gramatura ?? ""} placeholder="Ex.: 155 (só tecido)" /></div>
                 </div>
                 <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}><BotaoEnviar>Salvar item</BotaoEnviar></div>
               </FormAcao>
             </details>
             <div className="bloco-janela">
               <h3>Último preço pago</h3>
-              <p>{insumoAberto.ultimo_preco_em ? `Nota de ${dataCurta(insumoAberto.ultimo_preco_em)} · ${insumoAberto.ultimo_fornecedor}` : "Ainda sem nota"}</p>
+              <p>{insumoAberto.ultimo_preco_em ? `Nota de ${dataCurta(insumoAberto.ultimo_preco_em)} · ${insumoAberto.ultimo_fornecedor}` : "Ainda sem nota"}{insumoAberto.gramatura ? ` · ${insumoAberto.gramatura} g/m²` : ""}</p>
               <p style={{ fontSize: 28, fontWeight: 700, color: "var(--tinta)", letterSpacing: "-.02em" }}>{insumoAberto.ultimo_preco != null ? reais(Number(insumoAberto.ultimo_preco)) : "—"}<span className="mini"> / {insumoAberto.unidade}</span></p>
             </div>
             <div className="bloco-janela">

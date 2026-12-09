@@ -767,6 +767,8 @@ details > summary::-webkit-details-marker { display: none; }
 .nota-dica { display: block; font-size: 11.5px; color: var(--suave); margin: 3px 0 6px 4px; }
 .nota-dica .sobe { color: #1d7a4e; } .nota-dica .desce { color: var(--erro); }
 .nota-dica .botao-link { font-size: 11.5px; }
+.nota-dica-extra { margin-top: -4px; }
+.nota-dica-extra b { font-weight: 600; color: var(--tinta); }
 @media (max-width: 900px) {
   .nota-linha { grid-template-columns: minmax(0, 1fr) 1fr 60px; }
   .nota-linha.cab { display: none; }

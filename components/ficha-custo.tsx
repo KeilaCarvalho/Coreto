@@ -102,6 +102,13 @@ export function FichaCusto({ itensIniciais, taxasIniciais, precoAtual, insumos =
                     {num(it.valor_unitario) !== Number(s.ultimo_preco) && <> · <button type="button" className="botao-link" onClick={() => mudar(i, "valor_unitario", String(Number(s.ultimo_preco)).replace(".", ","))}>usar esse preço</button></>}
                   </small>
                 )}
+                {s && (s.ultimo_fornecedor || s.tipo === "tecido") && (
+                  <small className="nota-dica nota-dica-extra">
+                    {s.ultimo_fornecedor && <>Fornecedor: <b>{s.ultimo_fornecedor}</b></>}
+                    {s.ultimo_fornecedor && s.tipo === "tecido" && " · "}
+                    {s.tipo === "tecido" && <>Gramatura: <b>{s.gramatura ? `${s.gramatura} g/m²` : "não informada"}</b></>}
+                  </small>
+                )}
                 </div>
                 );
               })}

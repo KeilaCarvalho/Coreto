@@ -20,7 +20,7 @@ export async function JanelaFicha({ produtoId, param, valor, limpar }: { produto
     supabase.from("produtos").select("id, referencia, nome, preco_venda, fichas_custo(simples, cartao, comissao, despesas_fixas, lucro_desejado, observacao, atualizado_em)").eq("id", produtoId).maybeSingle(),
     supabase.from("ficha_custo_itens").select("tipo, descricao, quantidade, unidade, valor_unitario").eq("produto_id", produtoId).order("ordem"),
     supabase.from("config_precificacao").select("simples, cartao, comissao, despesas_fixas, lucro_desejado, itens_padrao").eq("id", 1).maybeSingle(),
-    supabase.from("insumos").select("nome, tipo, unidade, ultimo_preco, ultimo_preco_em").is("arquivado_em", null).order("nome"),
+    supabase.from("insumos").select("nome, tipo, unidade, ultimo_preco, ultimo_preco_em, ultimo_fornecedor, gramatura").is("arquivado_em", null).order("nome"),
   ]);
   if (!data) return null;
   const produto = data as unknown as Produto;

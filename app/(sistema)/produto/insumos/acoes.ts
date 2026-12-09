@@ -147,13 +147,15 @@ const InsumoEdicao = z.object({
   nome: z.string().trim().min(1, "Informe o nome do item.").max(120),
   tipo: z.enum(["tecido", "aviamento", "outro"]),
   unidade: z.string().trim().min(1, "Informe a unidade.").max(10),
+  gramatura: z.preprocess((v) => (v == null || String(v).trim() === "" ? null : Number(String(v).replace(",", "."))),
+    z.number({ invalid_type_error: "Gramatura: use só números (g/m²)." }).int("Gramatura: use número inteiro (g/m²).").positive("Gramatura precisa ser maior que zero.").max(2000).nullable()),
 });
 
 /** Corrige nome, tipo ou unidade de um item. */
 export async function editarInsumo(_: EstadoAcao, dados: FormData): Promise<EstadoAcao> {
   const id = String(dados.get("id") ?? "");
   if (!uuid.test(id)) return { erro: "Item inválido." };
-  const lido = InsumoEdicao.safeParse({ nome: dados.get("nome"), tipo: dados.get("tipo"), unidade: dados.get("unidade") });
+  const lido = InsumoEdicao.safeParse({ nome: dados.get("nome"), tipo: dados.get("tipo"), unidade: dados.get("unidade"), gramatura: dados.get("gramatura") });
   if (!lido.success) return { erro: lido.error.issues[0].message };
   const supabase = await supabaseServidor();
   const { data, error } = await supabase.from("insumos").update(lido.data).eq("id", id).select("id");

@@ -5,7 +5,7 @@ import { Icone } from "@/components/icone";
 import { num } from "@/components/ficha-custo";
 import { lerNotaFiscal } from "@/app/(sistema)/produto/insumos/acoes";
 
-export type InsumoSalvo = { nome: string; tipo: "tecido" | "aviamento" | "outro"; unidade: string; ultimo_preco: number | null; ultimo_preco_em: string | null };
+export type InsumoSalvo = { nome: string; tipo: "tecido" | "aviamento" | "outro"; unidade: string; ultimo_preco: number | null; ultimo_preco_em: string | null; ultimo_fornecedor?: string | null; gramatura?: number | null };
 type Linha = { nome: string; tipo: InsumoSalvo["tipo"]; unidade: string; quantidade: string; valor: string };
 
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
