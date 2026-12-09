@@ -47,10 +47,12 @@ export async function criarProduto(_: EstadoAcao, dados: FormData): Promise<Esta
   const { data: produto, error } = await supabase.from("produtos").insert(lido.data).select("id").single();
   if (error) return { erro: mensagemBanco(error.message) };
 
+  // Se a grade não puder ser criada, desfaz o produto para não ficar pela metade (e a referência livre para tentar de novo).
+  const desfazer = async () => { await supabase.from("produto_cores").delete().eq("produto_id", produto.id); await supabase.from("produtos").delete().eq("id", produto.id); };
   const { error: erroCores } = await supabase.from("produto_cores").insert(cores.map((cor_id) => ({ produto_id: produto.id, cor_id })));
-  if (erroCores) return { erro: mensagemBanco(erroCores.message) };
+  if (erroCores) { await desfazer(); return { erro: mensagemBanco(erroCores.message) }; }
   const { error: erroGrade } = await supabase.rpc("gerar_variantes", { p_produto_id: produto.id });
-  if (erroGrade) return { erro: mensagemBanco(erroGrade.message) };
+  if (erroGrade) { await desfazer(); return { erro: mensagemBanco(erroGrade.message) }; }
 
   revalidatePath("/produto/catalogo");
   if (dados.get("voltar") === "recebimento") redirect(`/producao/recebimentos?registrar=1&produto=${produto.id}`);
