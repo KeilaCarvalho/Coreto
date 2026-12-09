@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Icone } from "@/components/icone";
-import { arquivarOp, arquivarTodasOps, criarColuna, editarColuna, excluirColuna, marcarPronta, moverOp, moverTodasOps, ordenarColunas, ordenarOps, salvarOp } from "@/app/(sistema)/producao/quadro/acoes";
+import { arquivarOp, arquivarTodasOps, criarColuna, dividirOp, editarColuna, excluirColuna, marcarPronta, moverOp, moverTodasOps, ordenarColunas, ordenarOps, salvarOp } from "@/app/(sistema)/producao/quadro/acoes";
 import { CORES_ETAPA, MenuEtapa, NomeEtapa, NovaEtapa, type Ordenacao } from "@/components/producao/etapas";
 import { VistaCalendario, VistaCronograma, VistaPainel, VistaTabela } from "@/components/producao/vistas";
 import { GradeOp, totalGradeOp, type LinhaGradeOp } from "@/components/producao/grade-op";
@@ -16,10 +16,13 @@ export type Op = {
   tamanhos: string[]; grade: LinhaGradeOp[]; entrega: LinhaGradeOp[] | null; pronta_em: string | null; conferida_em: string | null;
   entregue?: LinhaGradeOp[] | null;
   valor_unitario?: number | null;
+  parte?: number | null;
+  op_mae_id?: string | null;
 };
 export type Pendencia = { id: string; op_id: string | null; modelo: string; cor: string; tamanho: string; quantidade: number; criado_em: string; numero: number | null };
 
-const nomeOp = (o: Pick<Op, "numero" | "titulo">) => (o.numero != null ? `OP ${o.numero} · ${o.titulo}` : o.titulo);
+const numOp = (o: Pick<Op, "numero" | "parte">) => (o.numero != null ? `OP ${o.numero}${o.parte ? `.${o.parte}` : ""}` : null);
+const nomeOp = (o: Pick<Op, "numero" | "titulo" | "parte">) => (o.numero != null ? `${numOp(o)} · ${o.titulo}` : o.titulo);
 
 type Rascunho = Omit<Op, "id" | "ordem" | "movido_em" | "criado_em"> & { id?: string };
 
@@ -382,7 +385,7 @@ export function Quadro({ colunas: colunasIniciais, ops: inicial, pendencias, pod
                       onKeyDown={(e) => { if (e.key === "Enter") setAberto({ ...o }); }}
                     >
                       {o.etiqueta && <span className="qd-etiqueta" style={{ background: corEtiqueta(o.etiqueta) }} />}
-                      <div className="qd-cartao-num">{o.numero != null ? `OP ${o.numero}` : "Sem número"}<span>{haQuanto(o.movido_em)}</span></div>
+                      <div className="qd-cartao-num">{numOp(o) ?? "Sem número"}{o.parte ? <em className="qd-parte" title="OP dividida">parte {o.parte}</em> : null}<span>{haQuanto(o.movido_em)}</span></div>
                       <h3>{o.titulo}</h3>
                       <div className="qd-cartao-info">
                         {o.tecido && <span className="qd-chip">{o.tecido}</span>}
@@ -441,7 +444,7 @@ export function Quadro({ colunas: colunasIniciais, ops: inicial, pendencias, pod
             const final = colunas.find((c) => c.final)?.id;
             setOps((l) => l.map((x) => (x.id === id ? { ...x, entrega, pronta_em: entrega ? new Date().toISOString() : null, ...(entrega && final ? { coluna_id: final, movido_em: new Date().toISOString() } : {}) } : x)));
             setAberto(null);
-            setAviso(entrega ? "Avisado: foi para Entrada de estoque, esperando a conferência" : "Aviso de pronta desfeito");
+            setAviso(entrega ? "Avisado: foi para Produção finalizada, esperando a conferência" : "Aviso de pronta desfeito");
             marcarPronta(id, entrega).then((res) => { if (!res.ok) { setOps(antes); setErro(res.erro); } }).catch(() => { setOps(antes); setErro(FALHOU); });
           }}
         />
@@ -457,6 +460,10 @@ function JanelaOp({ rascunho, colunas, podeEditar, podeMover, podeArquivar, fech
 }) {
   const [r, setR] = useState(rascunho);
   const [modoPronta, setModoPronta] = useState(false);
+  const [modoDividir, setModoDividir] = useState(false);
+  const [parteGrade, setParteGrade] = useState<LinhaGradeOp[]>(() => (rascunho.grade ?? []).map((l) => ({ cor: l.cor, q: {} })));
+  const [parteFaccao, setParteFaccao] = useState("");
+  const [dividindo, setDividindo] = useState(false);
   const [entrega, setEntrega] = useState<LinhaGradeOp[]>(() => (rascunho.entrega ?? restante(rascunho.grade ?? [], rascunho.entregue)).map((l) => ({ cor: l.cor, q: { ...l.q } })));
   const totalCorte = totalGradeOp(r.grade, r.tamanhos);
   const [erro, setErro] = useState<string | null>(null);
@@ -545,7 +552,32 @@ function JanelaOp({ rascunho, colunas, podeEditar, podeMover, podeArquivar, fech
             <button type="button" className="botao qd-botao-pronta" onClick={() => setModoPronta(true)}><Icone nome="certo" />Pronta p/ entregar</button>
           ) : null)}
 
-          {!modoPronta && <>
+          {!novo && podeEditar && !r.conferida_em && totalCorte > 0 && !modoPronta && (modoDividir ? (
+            <div className="qd-pronta-form qd-dividir">
+              <strong>Dividir a OP</strong>
+              <p>Digite quanto deste corte vai para outra facção ou costureira. Sai daqui e vira a {r.numero != null ? `OP ${r.numero}.` : "parte "}seguinte, ligada a esta.</p>
+              <div className="campo"><label htmlFor="dv-fac">Facção / costureira da nova parte</label><input id="dv-fac" value={parteFaccao} onChange={(e) => setParteFaccao(e.target.value)} placeholder="Ex.: Lucimar" /></div>
+              <GradeOp linhas={parteGrade} tamanhos={r.tamanhos} aoMudar={setParteGrade} referencia={r.grade} />
+              <div className="qd-pronta-botoes">
+                <button type="button" className="botao secundario" onClick={() => setModoDividir(false)}>Voltar</button>
+                <button type="button" className="botao" disabled={dividindo || !totalGradeOp(parteGrade, r.tamanhos) || !parteFaccao.trim()}
+                  onClick={async () => {
+                    setDividindo(true); setErro(null);
+                    try {
+                      const res = await dividirOp(r.id!, parteGrade.filter((l) => l.cor.trim() && totalGradeOp([l], r.tamanhos) > 0), parteFaccao);
+                      if (!res.ok) { setErro(res.erro); setDividindo(false); return; }
+                      window.location.reload();
+                    } catch { setErro(FALHOU); setDividindo(false); }
+                  }}>
+                  {dividindo ? "Dividindo…" : `Criar nova parte com ${totalGradeOp(parteGrade, r.tamanhos)} peças`}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" className="botao leve pequeno qd-botao-dividir" onClick={() => setModoDividir(true)}><Icone nome="costura" />Dividir OP entre facções</button>
+          ))}
+
+          {!modoPronta && !modoDividir && <>
           <fieldset disabled={!podeEditar} className="qd-campos">
             <div className="campos duas">
               <div className="campo"><label htmlFor="op-num">Nº da OP</label><input id="op-num" inputMode="numeric" value={r.numero ?? ""} onChange={(e) => muda("numero", e.target.value.replace(/\D/g, "") ? Number(e.target.value.replace(/\D/g, "")) : null)} /></div>

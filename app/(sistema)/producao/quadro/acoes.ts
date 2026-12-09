@@ -84,20 +84,17 @@ export async function marcarPronta(id: string, entrega: unknown): Promise<Respos
   }
   const sb = await supabaseServidor();
   // Pronta = lançamento da entrega (vai para a Ficha da semana e para a conferência na Chegada da facção).
+  // Corrigir ou desfazer o aviso tira todos os lançamentos ainda não conferidos desta OP.
+  const { data: abertos } = await sb.from("producao_lancamentos").select("id").eq("op_id", id).is("conferido_em", null);
+  for (const a of abertos ?? []) {
+    const { error } = await sb.rpc("producao_desfazer_lancamento", { p_id: a.id });
+    if (error) return { ok: false, erro: msg(error.message) };
+  }
   if (valor) {
-    // Corrigindo um aviso que ainda não foi conferido: troca o lançamento.
-    const { data: antes } = await sb.from("producao_lancamentos").select("id").eq("op_id", id).is("conferido_em", null).maybeSingle();
-    if (antes) await sb.rpc("producao_desfazer_lancamento", { p_id: antes.id });
     const { error } = await sb.rpc("producao_lancar", { p_op: id, p_data: null, p_grade: valor, p_valor: null });
     if (error) return { ok: false, erro: msg(error.message) };
-  } else {
-    const { data: aberto } = await sb.from("producao_lancamentos").select("id").eq("op_id", id).is("conferido_em", null).maybeSingle();
-    if (aberto) {
-      const { error } = await sb.rpc("producao_desfazer_lancamento", { p_id: aberto.id });
-      if (error) return { ok: false, erro: msg(error.message) };
-    } else {
-      await sb.from("producao_ops").update({ entrega: null, pronta_em: null, atualizado_em: new Date().toISOString() }).eq("id", id).is("conferida_em", null);
-    }
+  } else if (!abertos?.length) {
+    await sb.from("producao_ops").update({ entrega: null, pronta_em: null, atualizado_em: new Date().toISOString() }).eq("id", id).is("conferida_em", null);
   }
   await moverPorEntrega(sb, id, !!valor);
   revalidatePath("/producao/ficha");
@@ -204,5 +201,19 @@ export async function ordenarOps(ids: string[]): Promise<Resposta> {
     if (error) return { ok: false, erro: msg(error.message) };
   }
   revalidatePath("/producao/quadro");
+  return { ok: true };
+}
+
+/** Divide a OP: parte do corte vai para outra facção/costureira numa OP filha (mesmo número, .2, .3...). */
+export async function dividirOp(id: string, grade: unknown, faccao: string): Promise<{ ok: true } | { ok: false; erro: string }> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, erro: "OP inválida." };
+  const lido = Grade.safeParse(grade);
+  if (!lido.success) return { ok: false, erro: lido.error.issues[0].message };
+  if (!lido.data.length) return { ok: false, erro: "Escolha quantas peças vão para a outra parte." };
+  const sb = await supabaseServidor();
+  const { error } = await sb.rpc("producao_fracionar", { p_op: id, p_grade: lido.data, p_faccao: String(faccao ?? "").trim().slice(0, 80) });
+  if (error) return { ok: false, erro: msg(error.message) };
+  revalidatePath("/producao/quadro");
+  revalidatePath("/producao/ficha");
   return { ok: true };
 }

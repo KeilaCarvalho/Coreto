@@ -111,3 +111,29 @@ export async function salvarValorLancamento(_: EstadoAcao, dados: FormData): Pro
   revalidatePath(CAMINHO);
   return { ok: "Valor salvo." };
 }
+
+/** Modelo avulso (sem OP), com a mesma grade de cor e tamanho do lançamento por OP. */
+export async function lancarAvulso(p: { data: string; descricao: string; faccao: string; grade: Linha[]; valor: number | null }): Promise<{ ok: true } | { ok: false; erro: string }> {
+  if (!dia.test(p.data)) return { ok: false, erro: "Data inválida." };
+  const descricao = String(p.descricao ?? "").trim().slice(0, 160);
+  if (!descricao) return { ok: false, erro: "Escreva o modelo." };
+  const grade = (Array.isArray(p.grade) ? p.grade : []).map((l) => ({
+    cor: String(l.cor ?? "").trim().slice(0, 60),
+    q: Object.fromEntries(Object.entries(l.q ?? {}).filter(([t, v]) => /^[\w-]{1,6}$/.test(t) && Number.isInteger(v) && v > 0 && v < 100000)),
+  })).filter((l) => l.cor && Object.keys(l.q).length);
+  const pecas = grade.reduce((t, l) => t + Object.values(l.q).reduce((x, y) => x + Number(y), 0), 0);
+  if (!pecas) return { ok: false, erro: "Digite as peças de cada cor e tamanho." };
+  if (p.valor == null || !(p.valor >= 0 && p.valor < 100000)) return { ok: false, erro: "Informe o valor por peça." };
+  const [a, m, d] = p.data.split("-").map(Number);
+  const dt = new Date(Date.UTC(a, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() - ((dt.getUTCDay() + 6) % 7));
+  const semana = dt.toISOString().slice(0, 10);
+  const sb = await supabaseServidor();
+  const { error } = await sb.from("producao_ficha_extras").insert({
+    semana, descricao, faccao: String(p.faccao ?? "").trim().slice(0, 80) || null, pecas, valor_unitario: p.valor,
+    total: Math.round(p.valor * pecas * 100) / 100, grade,
+  });
+  if (error) return { ok: false, erro: "Não deu para lançar." };
+  revalidatePath(CAMINHO);
+  return { ok: true };
+}
