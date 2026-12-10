@@ -47,6 +47,8 @@ export default async function MinhasTarefas({ searchParams }: { searchParams: Pr
   const hoje = hojeSP();
   const supabase = await supabaseServidor();
   const desde = somarDias(hoje, -14);
+  // Avisos do Administrativo (vencimentos e manutenção) que entram no prazo hoje.
+  if (sessao.pode("administrativo", "ver")) await supabase.rpc("adm_atualizar_tarefas");
 
   const [{ data: tarefasR }, { data: feitasR }] = await Promise.all([
     supabase.from("tarefas").select(COLUNAS_TAREFA).or(`status.neq.feito,feita_em.gte.${desde}`).order("ordem").limit(1000),

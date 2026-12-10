@@ -1,4 +1,4 @@
-export type Modulo = "produto" | "producao" | "faccao" | "estoque" | "comercial" | "marketing" | "financeiro" | "pessoas" | "configuracoes" | "tarefas" | "resumo" | "relatorios";
+export type Modulo = "produto" | "producao" | "faccao" | "estoque" | "comercial" | "marketing" | "financeiro" | "pessoas" | "configuracoes" | "tarefas" | "resumo" | "relatorios" | "administrativo";
 export type Acao = "ver" | "criar" | "editar" | "aprovar";
 
 import type { NomeIcone } from "@/components/icone";
@@ -37,6 +37,13 @@ export const MENU: GrupoMenu[] = [
     { rotulo: "Contas a pagar", href: "/financeiro/contas", modulo: "financeiro", icone: "banco" },
     { rotulo: "Contas a receber", href: "/financeiro/receber", modulo: "financeiro", icone: "entrada" },
     { rotulo: "Resultados", href: "/financeiro/resultados", modulo: "financeiro", icone: "diagonal" },
+  ] },
+  { rotulo: "Administrativo", itens: [
+    { rotulo: "Painel adm", href: "/adm", modulo: "administrativo", icone: "calendario" },
+    { rotulo: "Manutenção", href: "/adm/manutencao", modulo: "administrativo", icone: "ferramenta" },
+    { rotulo: "Vencimentos", href: "/adm/vencimentos", modulo: "administrativo", icone: "relogio" },
+    { rotulo: "Fornecedores e contatos", href: "/adm/contatos", modulo: "administrativo", icone: "telefone" },
+    { rotulo: "Logins e contas", href: "/adm/logins", modulo: "administrativo", icone: "chave" },
   ] },
   { rotulo: "Gestão", itens: [
     { rotulo: "Equipe", href: "/pessoas/equipe", modulo: "pessoas", icone: "equipe" },
