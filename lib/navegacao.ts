@@ -38,17 +38,17 @@ export const MENU: GrupoMenu[] = [
     { rotulo: "Contas a receber", href: "/financeiro/receber", modulo: "financeiro", icone: "entrada" },
     { rotulo: "Resultados", href: "/financeiro/resultados", modulo: "financeiro", icone: "diagonal" },
   ] },
+  { rotulo: "Gestão", itens: [
+    { rotulo: "Equipe", href: "/pessoas/equipe", modulo: "pessoas", icone: "equipe" },
+    { rotulo: "Folha e comissões", href: "/pessoas/folha", modulo: "pessoas", acao: "aprovar", icone: "folha" },
+    { rotulo: "Retiradas", href: "/pessoas/retiradas", modulo: "pessoas", acao: "aprovar", icone: "saldos" },
+  ] },
   { rotulo: "Administrativo", itens: [
     { rotulo: "Painel adm", href: "/adm", modulo: "administrativo", icone: "calendario" },
     { rotulo: "Manutenção", href: "/adm/manutencao", modulo: "administrativo", icone: "ferramenta" },
     { rotulo: "Vencimentos", href: "/adm/vencimentos", modulo: "administrativo", icone: "relogio" },
     { rotulo: "Fornecedores e contatos", href: "/adm/contatos", modulo: "administrativo", icone: "telefone" },
     { rotulo: "Logins e contas", href: "/adm/logins", modulo: "administrativo", icone: "chave" },
-  ] },
-  { rotulo: "Gestão", itens: [
-    { rotulo: "Equipe", href: "/pessoas/equipe", modulo: "pessoas", icone: "equipe" },
-    { rotulo: "Folha e comissões", href: "/pessoas/folha", modulo: "pessoas", acao: "aprovar", icone: "folha" },
-    { rotulo: "Retiradas", href: "/pessoas/retiradas", modulo: "pessoas", acao: "aprovar", icone: "saldos" },
   ] },
   { rotulo: "Configurações", itens: [
     { rotulo: "Acessos", href: "/configuracoes/acessos", modulo: "configuracoes", icone: "acessos" },
