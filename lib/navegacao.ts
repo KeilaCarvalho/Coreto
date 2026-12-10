@@ -52,6 +52,7 @@ export const MENU: GrupoMenu[] = [
   ] },
   { rotulo: "Configurações", itens: [
     { rotulo: "Acessos", href: "/configuracoes/acessos", modulo: "configuracoes", icone: "acessos" },
+    { rotulo: "Celular das vendedoras", href: "/configuracoes/vendedoras", modulo: "configuracoes", acao: "editar", icone: "telefone" },
     { rotulo: "Cadastros", href: "/configuracoes/cadastros", modulo: "configuracoes", icone: "cadastros" },
     { rotulo: "Parceiros", href: "/configuracoes/parceiros", modulo: "configuracoes", icone: "parceiros" },
   ] },

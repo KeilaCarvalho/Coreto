@@ -1,7 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { COOKIE_APARELHO } from "@/lib/vendedora";
 
-const ROTAS_PUBLICAS = ["/entrar", "/auth"];
+const ROTAS_PUBLICAS = ["/entrar", "/auth", "/acesso"];
 
 /** Renova a sessão a cada requisição e manda para /entrar quem não está logado. */
 export async function atualizarSessao(request: NextRequest) {
@@ -14,7 +15,13 @@ export async function atualizarSessao(request: NextRequest) {
     url.searchParams.set("code", codigo);
     return NextResponse.redirect(url);
   }
-  let resposta = NextResponse.next({ request });
+  // O caminho vai junto para o layout saber em que tela a vendedora está.
+  const seguir = () => {
+    const h = new Headers(request.headers);
+    h.set("x-caminho", request.nextUrl.pathname);
+    return NextResponse.next({ request: { headers: h } });
+  };
+  let resposta = seguir();
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -25,7 +32,7 @@ export async function atualizarSessao(request: NextRequest) {
         },
         setAll(lista) {
           lista.forEach(({ name, value }) => request.cookies.set(name, value));
-          resposta = NextResponse.next({ request });
+          resposta = seguir();
           lista.forEach(({ name, value, options }) => resposta.cookies.set(name, value, options));
         },
       },
@@ -37,7 +44,8 @@ export async function atualizarSessao(request: NextRequest) {
   const publica = ROTAS_PUBLICAS.some((rota) => request.nextUrl.pathname.startsWith(rota));
   if (!data?.claims && !publica) {
     const url = request.nextUrl.clone();
-    url.pathname = "/entrar";
+    // Celular registrado de vendedora: vai direto para o PIN.
+    url.pathname = request.cookies.has(COOKIE_APARELHO) ? "/acesso" : "/entrar";
     url.search = "";
     return NextResponse.redirect(url);
   }

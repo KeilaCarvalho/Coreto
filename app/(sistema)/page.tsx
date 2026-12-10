@@ -4,6 +4,7 @@ import { agruparFormas, somarPares, type ParHera } from "@/lib/hera";
 import { TarefasDoDia } from "@/components/tarefas/hoje-inicio";
 import { COLUNAS_TAREFA, type Tarefa } from "@/lib/tarefas";
 import { lerSessao } from "@/lib/sessao";
+import { PainelVendedora } from "@/components/vendedora/painel";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { Icone, type NomeIcone } from "@/components/icone";
 import { hojeExtenso, horaSP, numero, reais } from "@/lib/formatos";
@@ -50,6 +51,8 @@ function Indicador({ titulo, icone, valor, linha, selo, nota, href, cor }: {
 
 export default async function Inicio({ searchParams }: { searchParams: Promise<{ aviso?: string; mes?: string }> }) {
   const sessao = (await lerSessao())!;
+  // Vendedora (acesso pelo celular): painel com as vendas dela e a frase do dia.
+  if (sessao.pessoa?.perfil_id === "vendedora") return <PainelVendedora />;
   // Gerente comercial (vê as vendas de todas, mas não o financeiro): tela inicial própria.
   if (sessao.pode("comercial", "aprovar") && !sessao.pode("financeiro")) {
     const { mes, aviso: av } = await searchParams;

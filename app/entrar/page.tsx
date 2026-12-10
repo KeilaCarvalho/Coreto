@@ -67,6 +67,7 @@ export default async function PaginaEntrar({ searchParams }: { searchParams: Pro
                 <BotaoEnviar enviando="Entrando…">Entrar</BotaoEnviar>
               </FormAcao>
               <p className="lg-rodape">Primeira vez aqui? <Link href="/entrar?modo=criar">Pedir acesso</Link></p>
+              <p className="lg-rodape">É vendedora? <Link href="/acesso">Entrar com PIN</Link></p>
             </>
           )}
         </div>
