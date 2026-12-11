@@ -9,9 +9,10 @@ import { supabaseServidor } from "@/lib/supabase/server";
 import { eCelular } from "@/lib/vendedora";
 
 // Telas que a vendedora pode abrir: o painel dela e o CRM da carteira dela.
-const TELAS_VENDEDORA = ["/", "/comercial/clientes", "/conta"];
+const TELAS_VENDEDORA = ["/", "/comercial/clientes", "/minhas-vendas", "/conta"];
 const MENU_VENDEDORA: GrupoMenu[] = [{ rotulo: "Minha área", itens: [
-  { rotulo: "Minhas clientes", href: "/comercial/clientes", modulo: "comercial", icone: "clientes" },
+  { rotulo: "CRM", href: "/comercial/clientes", modulo: "comercial", icone: "clientes" },
+  { rotulo: "Vendas no mês", href: "/minhas-vendas", modulo: "comercial", icone: "quadro" },
 ] }];
 
 export default async function LayoutSistema({ children }: { children: React.ReactNode }) {

@@ -28,6 +28,15 @@ const VISOES = [
   { valor: "carteira", rotulo: "Carteira" },
   { valor: "todas", rotulo: "Todas" },
 ];
+// O que cada aba mostra (aparece embaixo das abas).
+const EXPLICA: Record<string, string> = {
+  hoje: "Quem chamar hoje: retornos combinados, aniversário, pós-venda de 7 dias e clientes sumidas.",
+  aniversariantes: "Clientes que fazem aniversário neste mês e compraram no último ano.",
+  sumidas: "Clientes que não compram há mais de 90 dias. Vale mandar uma novidade.",
+  lancamentos: "Clientes certas para cada campanha ou coleção nova.",
+  carteira: "Quantas clientes cada vendedora tem e em que etapa estão.",
+  todas: "A carteira inteira, de todos os tempos (não é só do mês). Use a busca para achar uma cliente.",
+};
 const MOTIVO: Record<string, { rotulo: string; classe: string; retorno: number }> = {
   retorno: { rotulo: "Retorno", classe: "alerta", retorno: 7 },
   aniversario: { rotulo: "Aniversário", classe: "ok", retorno: 0 },
@@ -106,10 +115,11 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
           <nav className="abas cl-abas" aria-label="CRM">
             {VISOES.filter((v) => v.valor !== "carteira" || gestao).map((v) => (
               <Link key={v.valor} href={filtroUrl(v.valor)} className={visao === v.valor ? "ativa" : undefined} aria-current={visao === v.valor ? "page" : undefined}>
-                {v.rotulo}{v.valor !== "carteira" && <span className="contador">{conta(v.valor)}</span>}
+                {v.valor === "todas" ? (gestao ? "Todas as clientes" : "Minhas clientes") : v.rotulo}{v.valor !== "carteira" && <span className="contador">{conta(v.valor)}</span>}
               </Link>
             ))}
           </nav>
+          <p className="mini cl-explica">{visao === "todas" && !gestao ? "Todas as clientes da sua carteira, de todos os tempos (não é só do mês). Use a busca para achar uma cliente." : EXPLICA[visao]}</p>
           {visao !== "carteira" && (
             <form role="search" className="filtros cl-filtros">
               <input type="hidden" name="ver" value={visao} />
