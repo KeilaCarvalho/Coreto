@@ -47,7 +47,7 @@ export function Estrutura({ grupos, tarefas, nome, email, sair, pendencias, chil
   const PREFERIDAS: { href: string; rotulo: string }[] = [
     { href: "/financeiro/fluxo", rotulo: "Fluxo" }, { href: "/financeiro/contas", rotulo: "Contas" },
     { href: "/producao/quadro", rotulo: "Produção" }, { href: "/comercial/vendas", rotulo: "Vendas" },
-    { href: "/comercial/clientes", rotulo: "Clientes" }, { href: "/producao/recebimentos", rotulo: "Facção" },
+    { href: "/comercial/clientes", rotulo: "Clientes" }, { href: "/minhas-vendas", rotulo: "Vendas" }, { href: "/producao/recebimentos", rotulo: "Facção" },
     { href: "/estoque/saldos", rotulo: "Estoque" }, { href: "/marketing", rotulo: "Fotos" },
   ];
   const abas = PREFERIDAS.map((p) => { const i = todos.find((t) => t.href === p.href); return i ? { ...i, rotulo: p.rotulo } : null; })

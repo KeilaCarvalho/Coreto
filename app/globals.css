@@ -3308,3 +3308,31 @@ body {
 .vv-lista ul { list-style: none; margin: 10px 0 0; padding: 0; }
 .vv-lista li { display: flex; justify-content: space-between; padding: 9px 0; border-top: 1px solid var(--linha); font-size: 14px; }
 @media (max-width: 380px) { .vv-stats { grid-template-columns: 1fr 1fr; } .vv-stats div:last-child { grid-column: 1 / -1; } .vv-dia-v { font-size: 10px; } }
+a.vv-dia { text-decoration: none; color: inherit; }
+.vv-vendas { padding: 16px; border-radius: 20px; background: var(--superficie); border: 1px solid var(--linha); display: grid; gap: 12px; }
+.vv-vendas h2 { margin: 0; font-size: 15px; }
+.vv-vendas p { margin: 0; }
+.vv-vendas-dia { scroll-margin-top: 80px; }
+.vv-vendas-dia:target .vv-vendas-cab { background: #cfe9ea; }
+.vv-vendas-cab { display: flex; justify-content: space-between; padding: 8px 10px; border-radius: 10px; background: var(--superficie-2); font-size: 13px; font-weight: 600; }
+.vv-vendas ul { list-style: none; margin: 0; padding: 0 4px; }
+.vv-vendas li { display: flex; justify-content: space-between; gap: 10px; padding: 9px 6px; border-bottom: 1px solid var(--linha); font-size: 14px; }
+.vv-vendas li:last-child { border-bottom: 0; }
+.vv-cliente { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* CRM no celular: abas em grade (sem rolar para o lado) e cartões arrumados */
+@media (max-width: 760px) {
+  .cl-abas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; border-radius: 14px; width: 100%; }
+  .cl-abas a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 8px 4px; white-space: normal; text-align: center; line-height: 1.15; font-size: 12.5px; border-radius: 10px; }
+  .cl-abas .contador { margin-left: 0; }
+  .cl-filtros { width: 100%; }
+  .cl-filtros .entrada { flex: 1 1 100%; }
+  .cl-linha.cl-crm { grid-template-columns: minmax(0, 1fr); grid-template-areas: "quem" "motivo" "acoes"; gap: 8px; padding: 14px; }
+  .cl-linha.cl-crm .cl-quem { grid-area: quem; }
+  .cl-linha.cl-crm .cl-motivo { grid-area: motivo; display: flex; }
+  .cl-linha.cl-crm .cl-motivo small { white-space: normal; }
+  .cl-linha.cl-crm .cl-acoes { grid-area: acoes; justify-content: stretch; }
+  .cl-linha.cl-crm .cl-acoes > * { flex: 1; }
+  .cl-linha.cl-crm .cl-acoes .botao { width: 100%; justify-content: center; min-height: 42px; }
+  .cl-linha.cl-crm .cl-txt { display: inline; }
+}

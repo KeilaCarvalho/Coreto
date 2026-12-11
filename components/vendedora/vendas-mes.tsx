@@ -17,8 +17,12 @@ const k = (v: number) => (v >= 1000 ? `${(v / 1000).toLocaleString("pt-BR", { ma
 /** Vendas da vendedora: o ano em barras (cada barra abre o mês) e o mês escolhido em calendário. */
 export async function VendasMes({ pessoa, mes, link }: { pessoa?: string; mes?: string; link: (mes: string) => string }) {
   const sb = await supabaseServidor();
-  const { data } = await sb.rpc("vendedora_vendas", { ...(pessoa ? { p_pessoa: pessoa } : {}), ...(mes && /^\d{4}-\d{2}$/.test(mes) ? { p_mes: `${mes}-01` } : {}) });
+  const args = { ...(pessoa ? { p_pessoa: pessoa } : {}), ...(mes && /^\d{4}-\d{2}$/.test(mes) ? { p_mes: `${mes}-01` } : {}) };
+  const [{ data }, { data: listaR }] = await Promise.all([sb.rpc("vendedora_vendas", args), sb.rpc("vendedora_vendas_lista", args)]);
   const d = data as Dados | null;
+  const vendas = (listaR ?? []) as { data: string; cliente: string | null; valor: number; codigo: string | null }[];
+  const porDia = new Map<string, typeof vendas>();
+  for (const v of vendas) porDia.set(v.data, [...(porDia.get(v.data) ?? []), v]);
   if (!d) return <p className="aviso alerta">Não encontramos o cadastro.</p>;
 
   const n = (v: unknown) => Number(v ?? 0);
@@ -77,27 +81,44 @@ export async function VendasMes({ pessoa, mes, link }: { pessoa?: string; mes?: 
             const v = n(x.valor);
             const futuro = x.data > hoje;
             const intensidade = v > 0 ? 0.18 + 0.82 * (v / maiorDia) : 0;
+            const temLista = porDia.has(x.data);
+            const Tag = temLista ? "a" : "span";
             return (
-              <span key={x.data} title={v > 0 ? reais(v) : undefined}
+              <Tag key={x.data} title={v > 0 ? reais(v) : undefined} {...(temLista ? { href: `#d-${x.data}` } : {})}
                 className={`vv-dia${futuro ? " futuro" : ""}${!x.aberto ? " fechado" : ""}${x.data === hoje ? " hoje" : ""}${v > 0 ? " venda" : ""}`}
                 style={v > 0 ? { ["--forca" as string]: intensidade.toFixed(2) } : undefined}>
                 <span className="vv-dia-n">{Number(x.data.slice(8, 10))}</span>
                 <span className="vv-dia-v">{k(v)}</span>
-              </span>
+              </Tag>
             );
           })}
         </div>
-        <p className="mini">Quanto mais forte a cor, mais você vendeu no dia. Toque no dia para ver o valor.</p>
+        <p className="mini">Quanto mais forte a cor, mais você vendeu no dia. Toque no dia para ver as vendas dele.</p>
       </section>
 
-      <details className="vv-lista">
-        <summary>Ver dia a dia em lista</summary>
-        <ul>
-          {d.dias.filter((x) => n(x.valor) > 0).reverse().map((x) => (
-            <li key={x.data}><span>{x.data.slice(8, 10)}/{x.data.slice(5, 7)}</span><b>{reais(n(x.valor))}</b></li>
-          ))}
-        </ul>
-      </details>
+      <section className="vv-vendas" aria-label="Vendas uma a uma">
+        <h2>Vendas uma a uma</h2>
+        {vendas.length ? (
+          [...porDia.entries()].map(([dia, itens]) => (
+            <div key={dia} id={`d-${dia}`} className="vv-vendas-dia">
+              <div className="vv-vendas-cab">
+                <span>{Number(dia.slice(8, 10))} de {MESES_LONGO[Number(dia.slice(5, 7)) - 1].toLowerCase()}</span>
+                <b>{reais(itens.reduce((t, i) => t + n(i.valor), 0))}</b>
+              </div>
+              <ul>
+                {itens.map((i, j) => (
+                  <li key={`${i.codigo ?? j}-${j}`}>
+                    <span className="vv-cliente">{i.cliente ? i.cliente.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()) : "Cliente não informada"}</span>
+                    <b>{reais(n(i.valor))}</b>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))
+        ) : (
+          <p className="mini">As vendas uma a uma deste mês ainda não chegaram. Elas aparecem quando o relatório de vendas por vendedora do Hera é importado no sistema. Os totais por dia acima já estão certos.</p>
+        )}
+      </section>
     </div>
   );
 }
