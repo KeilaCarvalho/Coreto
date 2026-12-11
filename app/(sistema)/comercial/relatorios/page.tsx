@@ -15,7 +15,8 @@ type ImpVenda = { id: string; arquivo: string | null; tipo: string; mes: string 
 type Linha = { id: string; arquivo: string; tipo: string; mes: string | null; linhas: number; ignorados: number; quando: string; quem: string | null; desfazer: boolean };
 
 const LISTA = [
-  ["Desconto/acréscimo de vendas, agrupado por vendedor (todo dia)", "venda por venda, com cliente e vendedora: preenche as vendas uma a uma das vendedoras e a carteira do CRM", "Todo dia"],
+  ["Fechamento de Vendas, agrupado por vendedor (todo dia)", "venda por venda, com cliente e vendedora: preenche as vendas uma a uma das vendedoras e a carteira do CRM. Pode ser o ano inteiro: importar de novo não duplica.", "Todo dia"],
+  ["Desconto/acréscimo de vendas por vendedor", "o mesmo conteúdo, no formato antigo", "Clientes"],
   ["Clientes – primeira compra", "cria as clientes novas na carteira de cada vendedora", "Clientes"],
   ["Relatório de clientes (aniversariantes)", "completa nascimento, CPF, telefone e cidade", "Clientes"],
   ["Resumo de comissão vendedor", "comissão, vendas e ticket de cada vendedora", "Vendas"],
@@ -48,7 +49,7 @@ export default async function Relatorios() {
   return (
     <>
       <Cabecalho titulo="Importar relatórios"
-        descricao="Jogue aqui os PDFs do HeraERP. Todo dia: Desconto/acréscimo de vendas agrupado por vendedor, do dia 1 até hoje. O sistema reconhece cada relatório sozinho." />
+        descricao="Jogue aqui os PDFs do HeraERP. Todo dia: Fechamento de Vendas agrupado por vendedor. O sistema reconhece cada relatório sozinho." />
 
       {soltos.length > 0 && (
         <section className="painel" style={{ marginBottom: 16 }}>

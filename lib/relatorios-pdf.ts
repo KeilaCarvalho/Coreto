@@ -106,6 +106,35 @@ async function vendasPorVendedora(pdf: DocumentoPdf): Promise<Linha[]> {
   return saida;
 }
 
+/**
+ * Relatório Fechamento de Vendas (agrupado por vendedor): venda por venda, com cliente e vendedora.
+ * A parte "DEBITOS EM ABERTO" (crediário) e as vendas que não estão "Finalizado" ficam de fora.
+ */
+async function fechamentoVendas(pdf: DocumentoPdf): Promise<Linha[]> {
+  const saida: Linha[] = [];
+  let vendedora = "";
+  for (const pagina of await linhasPosicionadas(pdf)) for (const l of pagina) {
+    const titulo = l.find((i) => /^Vendedor\s*:/.test(i.str) && i.x < 60);
+    if (titulo) {
+      // O nome às vezes sai 1 ponto acima ou abaixo do rótulo "Vendedor :": procura nas linhas vizinhas também.
+      const doLado = titulo.str.replace(/^Vendedor\s*:/, "").trim()
+        || pagina.flat().find((i) => i.x > titulo.x + 40 && i.x < 300 && Math.abs(i.y - titulo.y) <= 3)?.str || "";
+      vendedora = doLado.replace(/\s+/g, " ").trim();
+      continue;
+    }
+    const codigo = em(l, 5, 45), data = em(l, 45, 90);
+    if (!/^\d{5,7}$/.test(codigo) || !/^\d{2}\/\d{2}\/\d{4}$/.test(data)) continue;
+    if (!vendedora || /DEBITOS EM ABERTO/i.test(vendedora)) continue;
+    if (!/Finalizad/i.test(em(l, 525, 620))) continue;
+    const total = valor(em(l, 470, 530));
+    saida.push({
+      codigo_venda: codigo, data: dataIso(data), nome: em(l, 130, 280).replace(/\s*C?O?RETO IND.*$/i, "").trim(), vendedora,
+      valor_produtos: total, valor_trocas: 0, valor_variacao: 0, valor: total,
+    });
+  }
+  return saida;
+}
+
 /* ---------- relatórios de vendas ---------- */
 
 async function comissaoVendedor(pdf: DocumentoPdf): Promise<Linha[]> {
@@ -175,6 +204,7 @@ async function vendasPorDia(pdf: DocumentoPdf): Promise<Linha[]> {
 export const RELATORIOS: { tipo: string; titulo: RegExp; nome: string; destino: "clientes" | "vendas" }[] = [
   { tipo: "primeira_compra", titulo: /Primeira Compra/i, nome: "Clientes – primeira compra", destino: "clientes" },
   { tipo: "vendas_vendedora", titulo: /Relat[óo]rio de Desconto\s*\/\s*Acr[ée]scimo de Vendas/i, nome: "Vendas do mês por vendedora", destino: "clientes" },
+  { tipo: "fechamento_vendas", titulo: /Relat[óo]rio\s*(de\s*)?Fechamento de Vendas/i, nome: "Vendas por vendedora (fechamento de vendas)", destino: "clientes" },
   { tipo: "aniversariantes", titulo: /Relat[óo]rio de Clientes[\s\S]*Data\s*Nasc/i, nome: "Clientes (aniversariantes)", destino: "clientes" },
   { tipo: "comissao", titulo: /Resumo de Comiss[ãa]o Vendedor/i, nome: "Comissão das vendedoras", destino: "vendas" },
   { tipo: "curva_abc", titulo: /Curva ABC de Produtos/i, nome: "Produtos mais vendidos (curva ABC)", destino: "vendas" },
@@ -187,11 +217,13 @@ export async function analisarRelatorio(doc: DocumentoPdf, texto: string) {
   const r = RELATORIOS.find((x) => x.titulo.test(texto));
   if (!r) return { tipo: "", mes: "", linhas: [] as Linha[] };
   const leitor: Record<string, (d: DocumentoPdf) => Promise<Linha[]>> = {
-    primeira_compra: primeiraCompra, vendas_vendedora: vendasPorVendedora, aniversariantes,
+    primeira_compra: primeiraCompra, vendas_vendedora: vendasPorVendedora, fechamento_vendas: fechamentoVendas, aniversariantes,
     comissao: comissaoVendedor, curva_abc: curvaAbc, evolucao: evolucaoMensal, vendas_dia: vendasPorDia,
   };
   const linhas = await leitor[r.tipo](doc);
   if (r.tipo === "aniversariantes") return { tipo: r.tipo, mes: mesDoRelatorio(texto), ...soAniversariantesDoMes(linhas) };
+  // O fechamento de vendas grava igual ao relatório de vendas por vendedora.
+  if (r.tipo === "fechamento_vendas") return { tipo: "vendas_vendedora", mes: mesDoRelatorio(texto), linhas };
   return { tipo: r.tipo, mes: mesDoRelatorio(texto), linhas };
 }
 
