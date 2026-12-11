@@ -10,7 +10,8 @@ import { entrarComPin } from "./acoes";
 export const metadata = { title: { absolute: "Coreto · Entrar" } };
 export const viewport = { themeColor: "#0b0d0e" };
 
-export default async function AcessoVendedora() {
+export default async function AcessoVendedora({ searchParams }: { searchParams: Promise<{ cadastrado?: string }> }) {
+  const { cadastrado: recem } = await searchParams;
   if (await lerSessao()) redirect("/");
   const cadastrado = (await cookies()).has(COOKIE_APARELHO);
   return (
@@ -19,7 +20,7 @@ export default async function AcessoVendedora() {
       {cadastrado ? (
         <>
           <h1>Digite seu PIN</h1>
-          <p>Os 4 números que você criou no primeiro acesso.</p>
+          <p>{recem ? "Celular cadastrado! Agora digite o PIN que você acabou de criar." : "Os 4 números que você criou no primeiro acesso."}</p>
           <FormAcao acao={entrarComPin} className="vd-form">
             <input className="vd-pin" name="pin" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="off" autoFocus required aria-label="PIN" />
             <BotaoEnviar enviando="Entrando…" className="botao vd-botao">Entrar</BotaoEnviar>

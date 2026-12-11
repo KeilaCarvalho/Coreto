@@ -29,7 +29,8 @@ async function sessaoPara(pessoa: string, usuario: string | null, nome: string |
     if (error) {
       // Já existe (tentativa anterior que caiu no meio): procura pelo e-mail.
       const { data: lista } = await sb.auth.admin.listUsers({ page: 1, perPage: 1000 });
-      id = lista?.users.find((u) => u.email === email)?.id ?? null;
+      // Só aceita um login que o próprio servidor criou para vendedora (app_metadata não pode ser definido por quem se cadastra).
+      id = lista?.users.find((u) => u.email === email && u.app_metadata?.acesso === "vendedora")?.id ?? null;
       if (!id) throw new Error("login");
     }
     const { error: e2 } = await sb.rpc("vend_vincular_usuario", { p_pessoa: pessoa, p_usuario: id });
@@ -58,8 +59,14 @@ Deno.serve(async (req) => {
       });
       if (error || !data?.length) return json({ erro: "convite" }, 400);
       const p = data[0] as { pessoa_id: string; usuario_id: string | null; nome: string };
-      const token = await sessaoPara(p.pessoa_id, p.usuario_id, p.nome);
-      return json({ token, aparelho: segredo });
+      // O celular já ficou cadastrado: mesmo se a sessão falhar agora, ela entra depois só com o PIN.
+      try {
+        const token = await sessaoPara(p.pessoa_id, p.usuario_id, p.nome);
+        return json({ token, aparelho: segredo });
+      } catch (e) {
+        console.error("vendedora-acesso ativar", e instanceof Error ? e.message : e);
+        return json({ aparelho: segredo, erro: "sessao" });
+      }
     }
     if (corpo.acao === "entrar") {
       if (!corpo.aparelho || corpo.aparelho.length < 30) return json({ erro: "aparelho" }, 400);

@@ -26,9 +26,12 @@ export async function ativarCelular(_: EstadoAcao, d: FormData): Promise<EstadoA
   const ua = h.get("user-agent");
   if (!eCelular(ua)) return { erro: "Abra este link no seu celular." };
   const r = await chamarAcesso({ acao: "ativar", convite, pin, descricao: (ua ?? "").slice(0, 200) });
-  if (!r.token || !r.aparelho) return { erro: mensagemAcesso(r.erro) };
-  (await cookies()).set(COOKIE_APARELHO, r.aparelho, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: UM_ANO });
-  if (!(await abrirSessao(r.token))) return { erro: "Celular cadastrado, mas não abriu a sessão. Entre com o PIN." };
+  if (r.aparelho) (await cookies()).set(COOKIE_APARELHO, r.aparelho, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: UM_ANO });
+  if (!r.token) {
+    if (r.aparelho) redirect("/acesso?cadastrado=1");
+    return { erro: mensagemAcesso(r.erro) };
+  }
+  if (!(await abrirSessao(r.token))) redirect("/acesso?cadastrado=1");
   redirect("/");
 }
 
