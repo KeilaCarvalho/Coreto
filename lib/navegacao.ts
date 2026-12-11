@@ -29,6 +29,7 @@ export const MENU: GrupoMenu[] = [
     { rotulo: "Caixa", href: "/comercial/caixa", modulo: "comercial", icone: "caixa" },
     { rotulo: "Vendas", href: "/comercial/vendas", modulo: "comercial", acao: "aprovar", icone: "quadro" },
     { rotulo: "Vendedoras e metas", href: "/comercial/vendedoras", modulo: "comercial", acao: "aprovar", icone: "clientes" },
+    { rotulo: "Acompanhamento do CRM", href: "/comercial/acompanhamento", modulo: "comercial", acao: "aprovar", icone: "tarefas" },
     { rotulo: "Importar relatórios", href: "/comercial/relatorios", modulo: "relatorios", icone: "arquivo" },
     { rotulo: "CRM · Clientes", href: "/comercial/clientes", modulo: "comercial", icone: "clientes" },
     { rotulo: "Peças para fotos", href: "/marketing", modulo: "marketing", icone: "fotos" },
