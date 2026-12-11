@@ -7,9 +7,9 @@ import { VendasMes } from "@/components/vendedora/vendas-mes";
 export const metadata = { title: "Teste: tela da vendedora" };
 
 /** Para a gestão testar o que cada vendedora vê no celular, sem precisar do celular dela. */
-export default async function TesteVendedora({ searchParams }: { searchParams: Promise<{ pessoa?: string; aba?: string }> }) {
+export default async function TesteVendedora({ searchParams }: { searchParams: Promise<{ pessoa?: string; aba?: string; mes?: string }> }) {
   await exigir("comercial", "aprovar");
-  const { pessoa = "", aba = "resumo" } = await searchParams;
+  const { pessoa = "", aba = "resumo", mes } = await searchParams;
   const sb = await supabaseServidor();
   const { data } = await sb.from("pessoas").select("id, nome, apelido").eq("e_vendedora", true).is("arquivado_em", null).order("nome");
   const vendedoras = ((data ?? []) as { id: string; nome: string; apelido: string | null }[]).filter((v) => !/nuvemshop/i.test(v.nome));
@@ -37,7 +37,7 @@ export default async function TesteVendedora({ searchParams }: { searchParams: P
             <Link href={url("vendas")} className={aba === "vendas" ? "ativa" : undefined}>Vendas no mês</Link>
           </nav>
           <div className="vt-celular">
-            {aba === "vendas" ? <VendasMes pessoa={atual.id} /> : <PainelVendedora pessoa={atual.id} />}
+            {aba === "vendas" ? <VendasMes pessoa={atual.id} mes={mes} link={(m) => `${url("vendas")}&mes=${m}`} /> : <PainelVendedora pessoa={atual.id} />}
           </div>
           <p className="mini" style={{ textAlign: "center", marginTop: 12 }}>É exatamente o que {(atual.apelido || atual.nome).split(" ")[0]} vê no celular. No CRM, você vê a carteira dela com as suas ferramentas de gestão.</p>
         </>

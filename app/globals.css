@@ -3262,3 +3262,49 @@ body {
 .vt-barra { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
 .vt-abas { justify-content: center; margin-bottom: 14px; }
 .vt-celular { max-width: 420px; margin: 0 auto; padding: 16px; border-radius: 28px; border: 1px solid var(--linha); background: var(--fundo, #f6f7f7); }
+
+/* ---------- Minhas vendas (vendedora) ---------- */
+.vv { display: grid; gap: 14px; max-width: 560px; margin: 0 auto; }
+.vv-ano, .vv-cal, .vv-lista { padding: 16px; border-radius: 20px; background: var(--superficie); border: 1px solid var(--linha); }
+.vv-ano-topo { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 10px; }
+.vv-ano-topo h2 { margin: 0; font-size: 15px; }
+.vv-barras { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; height: 150px; }
+.vv-barra { display: grid; grid-template-rows: 16px 1fr 18px; gap: 4px; text-decoration: none; color: var(--suave); border-radius: 10px; padding: 2px 0; }
+.vv-barra-valor { font-size: 10px; text-align: center; white-space: nowrap; }
+.vv-barra-trilho { display: flex; align-items: flex-end; justify-content: center; }
+.vv-barra-trilho i { display: block; width: 72%; max-width: 26px; border-radius: 6px 6px 3px 3px; background: #cfe9ea; transition: background 0.15s; }
+.vv-barra-mes { font-size: 11px; text-align: center; line-height: 1.1; }
+.vv-barra-mes em { display: block; font-style: normal; font-size: 9px; opacity: 0.7; }
+.vv-barra:hover .vv-barra-trilho i { background: #9fd8da; }
+.vv-barra.sel { color: var(--tinta); font-weight: 700; background: var(--superficie-2); }
+.vv-barra.sel .vv-barra-trilho i { background: #0a8f92; }
+.vv-destaque { display: grid; gap: 6px; padding: 20px; border-radius: 20px; background: #0b0d0e; color: #fff; }
+.vv-destaque-mes { font-size: 13px; color: rgba(255, 255, 255, 0.7); }
+.vv-destaque strong { font-size: 34px; letter-spacing: -0.02em; line-height: 1.1; }
+.vv-destaque-rodape { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: rgba(255, 255, 255, 0.75); }
+.vv-destaque-rodape .sobe { color: #5fe3a1; }
+.vv-destaque-rodape .desce { color: #ff9b9b; }
+.vv-destaque-barra { height: 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.15); overflow: hidden; margin-top: 4px; }
+.vv-destaque-barra i { display: block; height: 100%; background: #00ced1; border-radius: 99px; }
+.vv-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.vv-stats div { display: grid; gap: 2px; align-content: start; padding: 12px; border-radius: 16px; background: var(--superficie); border: 1px solid var(--linha); }
+.vv-stats span { font-size: 12px; color: var(--suave); }
+.vv-stats b { font-size: 16px; }
+.vv-stats em { font-style: normal; font-size: 11.5px; color: var(--suave); }
+.vv-cal { display: grid; gap: 8px; }
+.vv-cal p { margin: 0; }
+.vv-cal-semana, .vv-cal-grade { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.vv-cal-semana span { font-size: 11px; color: var(--suave); text-align: center; text-transform: uppercase; letter-spacing: 0.04em; }
+.vv-dia { aspect-ratio: 1; border-radius: 10px; background: var(--superficie-2); display: grid; grid-template-rows: auto 1fr; padding: 4px 5px; min-width: 0; }
+.vv-dia.vazio { background: none; }
+.vv-dia.venda { background: rgba(0, 172, 176, var(--forca)); }
+.vv-dia.fechado:not(.venda) { background: repeating-linear-gradient(135deg, var(--superficie-2) 0 4px, transparent 4px 8px); }
+.vv-dia.futuro { background: none; border: 1px dashed var(--linha); }
+.vv-dia.hoje { outline: 2px solid #0b0d0e; outline-offset: 1px; }
+.vv-dia-n { font-size: 11px; color: var(--suave); }
+.vv-dia.venda .vv-dia-n { color: rgba(0, 0, 0, 0.55); }
+.vv-dia-v { align-self: end; justify-self: end; font-size: 11.5px; font-weight: 700; color: #063f41; }
+.vv-lista summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.vv-lista ul { list-style: none; margin: 10px 0 0; padding: 0; }
+.vv-lista li { display: flex; justify-content: space-between; padding: 9px 0; border-top: 1px solid var(--linha); font-size: 14px; }
+@media (max-width: 380px) { .vv-stats { grid-template-columns: 1fr 1fr; } .vv-stats div:last-child { grid-column: 1 / -1; } .vv-dia-v { font-size: 10px; } }

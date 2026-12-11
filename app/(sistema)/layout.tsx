@@ -12,7 +12,7 @@ import { eCelular } from "@/lib/vendedora";
 const TELAS_VENDEDORA = ["/", "/comercial/clientes", "/minhas-vendas", "/conta"];
 const MENU_VENDEDORA: GrupoMenu[] = [{ rotulo: "Minha área", itens: [
   { rotulo: "CRM", href: "/comercial/clientes", modulo: "comercial", icone: "clientes" },
-  { rotulo: "Vendas no mês", href: "/minhas-vendas", modulo: "comercial", icone: "quadro" },
+  { rotulo: "Minhas vendas", href: "/minhas-vendas", modulo: "comercial", icone: "quadro" },
 ] }];
 
 export default async function LayoutSistema({ children }: { children: React.ReactNode }) {

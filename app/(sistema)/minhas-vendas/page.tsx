@@ -1,9 +1,10 @@
 import { exigir } from "@/lib/sessao";
 import { VendasMes } from "@/components/vendedora/vendas-mes";
 
-export const metadata = { title: "Vendas no mês" };
+export const metadata = { title: "Minhas vendas" };
 
-export default async function MinhasVendas() {
+export default async function MinhasVendas({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
   await exigir("comercial");
-  return <VendasMes />;
+  const { mes } = await searchParams;
+  return <VendasMes mes={mes} link={(m) => `/minhas-vendas?mes=${m}`} />;
 }
