@@ -37,6 +37,9 @@ export default async function Relatorios() {
     supabase.from("pessoas").select("id, nome, nome_vendas").is("arquivado_em", null).order("nome"),
   ]);
   const equipe = (equipeR ?? []) as { id: string; nome: string; nome_vendas: string | null }[];
+  // Para onde vão as clientes de quem saiu da loja: a gerente comercial (Jessica).
+  const { data: gerenteR } = await supabase.from("pessoas").select("id, nome").eq("perfil_id", "gerente_comercial").is("arquivado_em", null).limit(1);
+  const jessica = (gerenteR ?? [])[0] as { id: string; nome: string } | undefined;
   const historico: Linha[] = [
     ...((cli ?? []) as unknown as ImpCliente[]).map((i) => ({ id: i.id, arquivo: i.arquivo, tipo: i.tipo, mes: i.mes, linhas: i.registros, ignorados: i.ignorados, quando: i.criado_em, quem: i.quem?.nome ?? null, desfazer: i.tipo === "vendas_vendedora" })),
     ...((ven ?? []) as unknown as ImpVenda[]).map((i) => ({ id: i.id, arquivo: i.arquivo ?? "", tipo: i.tipo, mes: i.mes?.slice(0, 7) ?? null, linhas: i.linhas, ignorados: 0, quando: i.importado_em, quem: i.quem?.nome ?? null, desfazer: false })),
@@ -56,7 +59,7 @@ export default async function Relatorios() {
           <div className="painel-topo">
             <div>
               <h2>Quem é cada vendedora dos relatórios?</h2>
-              <p>{numero(semVendedora ?? 0)} clientes estão esperando: nos relatórios as vendedoras aparecem com o nome do sistema antigo. Diga quem é cada uma e as clientes entram na carteira dela.</p>
+              <p>Esses nomes aparecem nos relatórios mas não estão na equipe. Diga quem é cada uma; se já saiu da loja, as clientes podem ir para a carteira da Jessica com o nome da vendedora antiga.</p>
             </div>
           </div>
           <ul className="lista-simples ligar-vendedoras">
@@ -66,6 +69,7 @@ export default async function Relatorios() {
                 <FormAcao acao={ligarVendedoraDoRelatorio} className="ligar-form">
                   <input type="hidden" name="nome_relatorio" value={nome} />
                   <select name="pessoa" defaultValue="nova" aria-label={`Quem é ${nome}`}>
+                    {jessica && <option value={`saiu:${jessica.id}`}>Já saiu: passar para a carteira da {jessica.nome.split(" ")[0]} (mantém o nome dela)</option>}
                     <option value="nova">Cadastrar como vendedora nova: {titulo(nome)}</option>
                     {equipe.filter((p) => !p.nome_vendas).map((p) => <option key={p.id} value={p.id}>É a {p.nome} (já está na equipe)</option>)}
                   </select>

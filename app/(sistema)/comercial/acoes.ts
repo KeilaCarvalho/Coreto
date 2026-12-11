@@ -160,6 +160,16 @@ export async function ligarVendedoraDoRelatorio(_: EstadoAcao, dados: FormData):
   if (!nomeRelatorio) return { erro: "Nome do relatório faltando." };
   if (!escolha) return { erro: `Escolha quem é “${nomeRelatorio}”.` };
   const supabase = await supabaseServidor();
+  // Saiu da loja: as clientes vão para a carteira de outra pessoa (ex.: Jessica), mantendo o nome de quem atendia.
+  if (escolha.startsWith("saiu:")) {
+    const destino = escolha.slice(5);
+    if (!uuid.test(destino)) return { erro: "Escolha inválida." };
+    const { data: n, error } = await supabase.rpc("redirecionar_vendedora", { p_nome: nomeRelatorio, p_pessoa: destino });
+    if (error) return { erro: mensagemBanco(error.message) };
+    revalidatePath("/comercial/relatorios");
+    atualizar();
+    return { ok: `${n} clientes de “${nomeRelatorio}” foram para a nova carteira. Nos próximos relatórios, esse nome já cai lá sozinho.` };
+  }
   let id = escolha;
   if (escolha === "nova") {
     const { data: criada, error } = await supabase.from("pessoas").insert({ nome: tituloNome(nomeRelatorio), e_vendedora: true, e_funcionaria: !/shop|site|online|loja/i.test(nomeRelatorio) }).select("id").single();
