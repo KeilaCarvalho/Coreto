@@ -122,13 +122,16 @@ async function fechamentoVendas(pdf: DocumentoPdf): Promise<Linha[]> {
       vendedora = doLado.replace(/\s+/g, " ").trim();
       continue;
     }
-    const codigo = em(l, 5, 45), data = em(l, 45, 90);
+    const codigo = em(l, 5, 45), dataVnd = em(l, 90, 135), data = /^\d{2}\/\d{2}\/\d{4}$/.test(dataVnd) ? dataVnd : em(l, 45, 90);
     if (!/^\d{5,7}$/.test(codigo) || !/^\d{2}\/\d{2}\/\d{4}$/.test(data)) continue;
-    if (!vendedora || /DEBITOS EM ABERTO/i.test(vendedora)) continue;
+    // Agrupado por empresa: a vendedora vem numa coluna da própria linha, e não num título de grupo.
+    const daLinha = em(l, 275, 425).replace(/\s+/g, " ").trim();
+    const quem = daLinha && !/^\d/.test(daLinha) ? daLinha : vendedora;
+    if (!quem || /DEBITOS EM ABERTO/i.test(quem)) continue;
     if (!/Finalizad/i.test(em(l, 525, 620))) continue;
     const total = valor(em(l, 470, 530));
     saida.push({
-      codigo_venda: codigo, data: dataIso(data), nome: em(l, 130, 280).replace(/\s*C?O?RETO IND.*$/i, "").trim(), vendedora,
+      codigo_venda: codigo, data: dataIso(data), nome: em(l, 130, 275).replace(/\s*C?O?RETO IND.*$/i, "").trim(), vendedora: quem,
       valor_produtos: total, valor_trocas: 0, valor_variacao: 0, valor: total,
     });
   }
