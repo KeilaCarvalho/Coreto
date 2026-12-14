@@ -13,7 +13,7 @@ const primeiro = (s: string) => nomeBonito(s.split(" ")[0] ?? s);
 
 type Dia = { data: string; faturamento: number; caixa: ParHera[] | null; vendedoras: ParHera[] | null };
 type Mes = { mes: string; metricas: MetricasHera | null; vendedoras: ParHera[] | null; produtos: ProdutoHera[] | null };
-type Regra = { pessoa_id: string; nome: string; nome_vendas: string | null; percentual: number };
+type Regra = { pessoa_id: string; nome: string; nome_vendas: string | null; percentual: number; tipo: string; metas: { a_partir: number; percentual: number }[] | null; fixo: number | null };
 type Aniv = { id: string; nome: string; telefone: string | null; dia: string; vendedora: string | null };
 
 function Cartao({ titulo, icone, valor, nota, selo, href }: { titulo: string; icone: NomeIcone; valor: string; nota?: string; selo?: { texto: string; tipo: "sobe" | "desce" | "" }; href?: string }) {
@@ -100,9 +100,21 @@ export async function InicioComercial({ nome, mesPedido, veProducao }: { nome: s
   const mesCom = vendAtual.length ? mesAtual : mesAnt; // começo do mês sem venda: mostra o mês passado
   const vendMesDias = vendAtual.length ? vendAtual : vendasDoMes(mesAnt);
   const casar = (x: string) => regras.find((r) => r.nome_vendas && (r.nome_vendas.toUpperCase().startsWith(x.toUpperCase().trim()) || x.toUpperCase().startsWith(r.nome_vendas.toUpperCase())));
-  const comissoes = vendMesDias.filter((v) => v.y).map((v) => { const r = casar(v.x); return { nome: r?.nome ?? primeiro(v.x), vendido: v.y, pct: r?.percentual ?? null, comissao: r ? v.y * r.percentual : null }; })
+  // Só quem trabalha hoje: regra de vendas ativa na folha, ou vendedora ativa sem regra (freela). A gerente fica no cartão dela.
+  const comissoes = vendMesDias.filter((v) => v.y).map((v) => ({ v, r: casar(v.x) }))
+    .filter(({ r }) => r && r.tipo !== "loja")
+    .map(({ v, r }) => ({ nome: r!.nome, vendido: v.y, pct: r!.tipo === "sem_regra" ? null : r!.percentual, freela: r!.tipo === "sem_regra", comissao: r!.tipo === "sem_regra" ? null : v.y * r!.percentual }))
     .sort((a, b) => b.vendido - a.vendido);
   const maxVend = Math.max(1, ...comissoes.map((c) => c.vendido));
+
+  // Gerente: percentual sobre o total da loja, pela meta que a loja atingiu
+  const gerente = regras.find((r) => r.tipo === "loja");
+  const totalLojaCom = vendMesDias.reduce((t, v) => t + v.y, 0);
+  const faixas = (gerente?.metas?.length ? gerente.metas : gerente ? [{ a_partir: 0, percentual: gerente.percentual }] : []).map((f) => ({ a: n(f.a_partir), p: n(f.percentual) })).sort((a, b) => a.a - b.a);
+  const faixaAtual = [...faixas].reverse().find((f) => totalLojaCom >= f.a) ?? faixas[0];
+  const proxima = faixas.find((f) => f.a > totalLojaCom);
+  const comGerente = faixaAtual ? totalLojaCom * faixaAtual.p : 0;
+  const pctTxt = (p: number) => `${(p * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
   const totalComissoes = comissoes.reduce((t, c) => t + (c.comissao ?? 0), 0);
 
   // Mais vendidos do mês
@@ -177,19 +189,43 @@ export async function InicioComercial({ nome, mesPedido, veProducao }: { nome: s
         </section>
 
         <section className="painel c5">
-          <div className="painel-topo"><div><h2>Comissões de {nomeMes(mesCom)}</h2><p>{mesCom === mesAtual ? "Até agora: venda de cada uma × percentual da folha" : `${nomeMes(mesAtual)} ainda sem venda · mostrando o mês passado`}</p></div></div>
+          <div className="painel-topo"><div><h2>Comissões de {nomeMes(mesCom)}</h2><p>{mesCom === mesAtual ? "Vendedoras que trabalham hoje: venda × percentual da folha" : `${nomeMes(mesAtual)} ainda sem venda · mostrando o mês passado`}</p></div></div>
           {comissoes.length ? (
             <div className="etapas">
               {comissoes.map((c) => (
                 <div key={c.nome} className="etapa-linha valor com-linha">
                   <span>{c.nome}<small className="mini">{reais(c.vendido)}{c.pct != null ? ` · ${(c.pct * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%` : ""}</small></span>
                   <span className="etapa-barra"><i style={{ width: `${Math.max(3, (c.vendido / maxVend) * 100)}%` }} /></span>
-                  <b>{c.comissao != null ? reais(c.comissao) : <span className="mini">sem %</span>}</b>
+                  <b>{c.comissao != null ? reais(c.comissao) : <span className="mini">{c.freela ? "freela" : "sem %"}</span>}</b>
                 </div>
               ))}
             </div>
           ) : <p className="sinal-vazio">Nenhuma venda lançada em {nomeMes(mesAtual)} ainda.</p>}
         </section>
+        {gerente && faixaAtual && (
+          <section className="painel c12 ger-com">
+            <div className="painel-topo"><div><h2>Comissão da gerência · {nomeMes(mesCom)}</h2><p>{gerente.nome}: percentual sobre o total da loja, conforme a meta atingida</p></div><b className="ger-valor">{reais(comGerente)}</b></div>
+            <div className="ger-corpo">
+              <div className="ger-total"><small>Total da loja</small><strong>{reais(totalLojaCom)}</strong><span>{pctTxt(faixaAtual.p)} {faixaAtual.a > 0 ? "· meta batida" : "· percentual fixo"}</span></div>
+              <div className="ger-faixas">
+                {faixas.map((f, i) => {
+                  const ok = totalLojaCom >= f.a;
+                  return (
+                    <div key={i} className={`ger-faixa${f === faixaAtual ? " atual" : ""}${ok ? " ok" : ""}`}>
+                      <small>{f.a === 0 ? "Fixo" : `${i}ª meta`}</small>
+                      <b>{f.a === 0 ? "—" : reais(f.a)}</b>
+                      <span>{pctTxt(f.p)}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              {proxima ? (
+                <p className="ger-falta">Faltam <b>{reais(proxima.a - totalLojaCom)}</b> para a próxima meta ({reais(proxima.a)} → {pctTxt(proxima.p)}, comissão de {reais(proxima.a * proxima.p)})
+                  <span className="vd-meta-barra" aria-hidden><i style={{ width: `${Math.min(100, (totalLojaCom / proxima.a) * 100)}%` }} /></span></p>
+              ) : <p className="ger-falta">Todas as metas da loja batidas 🎉</p>}
+            </div>
+          </section>
+        )}
 
         <section className="painel c7">
           <div className="painel-topo"><div><h2>Mais vendidos de {nomeMes(mesTop)}</h2><p>Pelo valor vendido no HeraDash</p></div><Link className="botao secundario pequeno" href="/comercial/vendas">Ver tudo</Link></div>
