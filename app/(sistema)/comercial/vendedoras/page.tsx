@@ -11,8 +11,60 @@ export const metadata = { title: "Vendedoras e metas" };
 
 type Linha = { id: string; nome: string; perfil: string | null; mes: number; ate_ontem: number; hoje: number; meta1: number | null; meta2: number | null; meta3: number | null };
 
-export default async function VendedorasMetas() {
+type Hist = { mes: string; loja: number; vendedoras: { id: string; nome: string; saiu: boolean; meta1: number | null; meta2: number | null; meta3: number | null; vendido: number }[] };
+
+function Abas({ ver }: { ver: string }) {
+  return (
+    <nav className="abas" aria-label="Metas" style={{ marginBottom: 14 }}>
+      <Link href="/comercial/vendedoras" className={ver !== "historico" ? "ativa" : undefined}>Este mês</Link>
+      <Link href="/comercial/vendedoras?ver=historico" className={ver === "historico" ? "ativa" : undefined}>Histórico</Link>
+    </nav>
+  );
+}
+
+async function Historico() {
+  const sb = await supabaseServidor();
+  const { data } = await sb.rpc("vendedoras_metas_historico");
+  const meses = (data ?? []) as Hist[];
+  const nomeMes = (m: string) => new Date(`${m.slice(0, 10)}T12:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  return (
+    <>
+      <Cabecalho titulo="Vendedoras e metas" descricao="Histórico: a meta de cada mês, quanto cada uma vendeu e qual meta bateu." />
+      <Abas ver="historico" />
+      {meses.length ? meses.map((m) => (
+        <section key={m.mes} className="painel" style={{ marginBottom: 16 }}>
+          <div className="painel-topo"><div><h2 style={{ textTransform: "capitalize" }}>{nomeMes(m.mes)}</h2><p>Loja no mês: {reais(Number(m.loja))}</p></div></div>
+          <div className="tabela-rolagem">
+            <table className="tabela vm-hist">
+              <thead><tr><th>Vendedora</th><th className="num">Meta 1</th><th className="num">Meta 2</th><th className="num">Meta 3</th><th className="num">Vendeu</th><th>Resultado</th></tr></thead>
+              <tbody>
+                {m.vendedoras.map((v) => {
+                  const metas = [v.meta1, v.meta2, v.meta3].map((x) => (x == null ? null : Number(x)));
+                  const vend = Number(v.vendido);
+                  const bateu = metas.reduce<number>((b, x, i) => (x != null && vend >= x ? i + 1 : b), 0);
+                  const prox = metas.find((x) => x != null && vend < x);
+                  return (
+                    <tr key={v.id}>
+                      <td>{v.nome}{v.saiu && <small className="mini"> · saiu</small>}</td>
+                      {metas.map((x, i) => <td key={i} className={`num${x != null && vend >= x ? " vm-ok" : ""}`}>{x != null ? reais(x) : "—"}</td>)}
+                      <td className="num"><b>{reais(vend)}</b></td>
+                      <td>{bateu ? <span className="etiqueta ok">bateu a meta {bateu}</span> : metas[0] != null ? <span className="etiqueta neutra">faltou {reais((prox ?? 0) - vend)}</span> : "—"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )) : <Vazio titulo="Sem histórico ainda" texto="Quando você salvar as metas de um mês, ele aparece aqui." />}
+    </>
+  );
+}
+
+export default async function VendedorasMetas({ searchParams }: { searchParams: Promise<{ ver?: string }> }) {
   await exigir("comercial", "aprovar");
+  const { ver = "" } = await searchParams;
+  if (ver === "historico") return <Historico />;
   const sb = await supabaseServidor();
   const [{ data }, { data: info }] = await Promise.all([sb.rpc("vendedoras_mes"), sb.rpc("vendedoras_mes_info")]);
   const lista = (data ?? []) as Linha[];
@@ -25,6 +77,7 @@ export default async function VendedorasMetas() {
   return (
     <>
       <Cabecalho titulo="Vendedoras e metas" descricao={`Metas de ${mesNome}, quanto cada uma já vendeu e quanto precisa por dia. Faltam ${dias} dia${dias === 1 ? "" : "s"} de loja (seg. a sáb.).`} />
+      <Abas ver={ver} />
       <section className="painel">
         {lista.length ? (
           <ul className="adm-lista">

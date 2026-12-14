@@ -3376,3 +3376,6 @@ a.vv-dia { text-decoration: none; color: inherit; }
 .ger-faixa.atual { background: rgba(10, 143, 146, 0.08); border-color: #0a8f92; }
 .ger-falta { grid-column: 1 / -1; margin: 0; display: grid; gap: 8px; font-size: 14px; }
 @media (max-width: 700px) { .ger-corpo { grid-template-columns: 1fr; padding: 0 14px 14px; } }
+
+/* Histórico de metas */
+.vm-hist td.vm-ok { color: #0a8f92; font-weight: 600; }
