@@ -17,7 +17,7 @@ const numeroOp = (o: { numero: number | null; parte?: number | null }) => (o.num
 const TAMS_PADRAO = ["PP", "P", "M", "G", "GG"];
 
 /** A produção lança o que a facção entregou na semana: por OP (com o saldo do corte) ou um modelo avulso, sempre por cor e tamanho. */
-export function LancarProducao({ ops, hoje }: { ops: OpParaLancar[]; hoje: string }) {
+export function LancarProducao({ ops, hoje, verValores = true }: { ops: OpParaLancar[]; hoje: string; verValores?: boolean }) {
   const router = useRouter();
   const [enviando, iniciar] = useTransition();
   const [aberto, setAberto] = useState(false);
@@ -47,7 +47,7 @@ export function LancarProducao({ ops, hoje }: { ops: OpParaLancar[]; hoje: strin
 
   const n = (k: string) => Math.max(0, Math.floor(Number(qtd[k] || 0)) || 0);
   const pecas = useMemo(() => linhas.reduce((t, _l, i) => t + tamanhos.reduce((x, tam) => x + n(`${i}|${tam}`), 0), 0), [linhas, tamanhos, qtd]); // eslint-disable-line react-hooks/exhaustive-deps
-  const unit = valor.trim() ? lerNum(valor) : null;
+  const unit = verValores && valor.trim() ? lerNum(valor) : null;
   const passou = modo === "op" && op ? op.falta.some((l, i) => op.tamanhos.some((t) => n(`${i}|${t}`) > (l.q[t] || 0))) : false;
   const saldoTotal = op ? op.falta.reduce((t, l) => t + Object.values(l.q).reduce((a, b) => a + b, 0), 0) : 0;
 
@@ -92,7 +92,7 @@ export function LancarProducao({ ops, hoje }: { ops: OpParaLancar[]; hoje: strin
     );
   }
 
-  const podeEnviar = modo === "op" ? !!op && pecas > 0 && !passou : !!descricao.trim() && pecas > 0 && unit != null;
+  const podeEnviar = modo === "op" ? !!op && pecas > 0 && !passou : !!descricao.trim() && pecas > 0 && (unit != null || !verValores);
 
   return (
     <section className="painel lp fs-sem-imprimir">
@@ -119,7 +119,7 @@ export function LancarProducao({ ops, hoje }: { ops: OpParaLancar[]; hoje: strin
               </select>
             </div>
             <div className="campo"><label htmlFor="lp-data">Chegou em</label><input id="lp-data" type="date" value={data} max={hoje} onChange={(e) => setData(e.target.value)} /></div>
-            <div className="campo"><label htmlFor="lp-valor">R$ por peça</label><input id="lp-valor" inputMode="decimal" value={valor} placeholder="0,00" onChange={(e) => setValor(e.target.value)} /></div>
+            {verValores && <div className="campo"><label htmlFor="lp-valor">R$ por peça</label><input id="lp-valor" inputMode="decimal" value={valor} placeholder="0,00" onChange={(e) => setValor(e.target.value)} /></div>}
           </div>
         ) : (
           <>
@@ -127,7 +127,7 @@ export function LancarProducao({ ops, hoje }: { ops: OpParaLancar[]; hoje: strin
               <div className="campo lp-op"><label htmlFor="av-desc">Modelo</label><input id="av-desc" value={descricao} maxLength={160} placeholder="Ex.: Lenço crochê" onChange={(e) => setDescricao(e.target.value)} /></div>
               <div className="campo"><label htmlFor="av-fac">Facção</label><input id="av-fac" value={faccao} maxLength={80} placeholder="Ex.: Lucimar" onChange={(e) => setFaccao(e.target.value)} /></div>
               <div className="campo"><label htmlFor="lp-data2">Chegou em</label><input id="lp-data2" type="date" value={data} max={hoje} onChange={(e) => setData(e.target.value)} /></div>
-              <div className="campo"><label htmlFor="lp-valor2">R$ por peça</label><input id="lp-valor2" inputMode="decimal" value={valor} placeholder="0,00" onChange={(e) => setValor(e.target.value)} /></div>
+              {verValores && <div className="campo"><label htmlFor="lp-valor2">R$ por peça</label><input id="lp-valor2" inputMode="decimal" value={valor} placeholder="0,00" onChange={(e) => setValor(e.target.value)} /></div>}
             </div>
             <div className="campo lp-tams"><label htmlFor="av-tams">Tamanhos</label><input id="av-tams" value={tamsAvulso} onChange={(e) => setTamsAvulso(e.target.value)} placeholder="PP, P, M, G, GG ou U" /></div>
           </>
@@ -177,8 +177,10 @@ export function LancarProducao({ ops, hoje }: { ops: OpParaLancar[]; hoje: strin
             {modo === "avulso" && <button type="button" className="botao-link lp-mais-cor" onClick={() => setCores((c) => [...c, ""])}><Icone nome="mais" tamanho={14} />Adicionar cor</button>}
             <div className="conf-resumo">
               <span>Peças <b>{pecas}</b></span>
-              <span>R$ por peça <b>{unit != null ? brl(unit) : "—"}</b></span>
-              <span className="ok">Total <b>{unit != null ? brl(unit * pecas) : "—"}</b></span>
+              {verValores && <>
+                <span>R$ por peça <b>{unit != null ? brl(unit) : "—"}</b></span>
+                <span className="ok">Total <b>{unit != null ? brl(unit * pecas) : "—"}</b></span>
+              </>}
             </div>
           </>
         )}

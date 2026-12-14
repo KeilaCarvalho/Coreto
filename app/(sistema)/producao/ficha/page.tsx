@@ -9,7 +9,7 @@ import { BotaoEnviar, FormAcao } from "@/components/form-acao";
 import { BotaoImprimir } from "@/components/botao-imprimir";
 import { Kpi } from "@/components/painel";
 import { reais } from "@/lib/formatos";
-import { desfazerLancamento, excluirExtra, salvarGerencia, salvarValorLancamento } from "./acoes";
+import { desfazerLancamento, excluirExtra, salvarGerencia, salvarValorExtra, salvarValorLancamento } from "./acoes";
 
 export const metadata = { title: "Ficha da semana" };
 
@@ -40,6 +40,9 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
   if (!sessao.pessoa?.acesso_ativo) redirect("/aguardando");
   if (!sessao.pode("producao", "ver") && !sessao.pode("faccao", "ver")) redirect("/?aviso=sem-permissao");
   const podeEditar = sessao.pode("faccao", "criar") || sessao.pode("producao", "criar");
+  // Valores (R$ por peça, pagamentos, gerência) só para quem vê o financeiro; a produção e a gerente veem só as peças.
+  const verValores = sessao.pode("financeiro", "ver");
+  const editaValor = podeEditar && verValores;
   const { semana: pedida } = await searchParams;
   const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
   const ini = segunda(/^\d{4}-\d{2}-\d{2}$/.test(pedida ?? "") ? pedida! : hoje);
@@ -115,7 +118,7 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <Cabecalho titulo="Ficha da semana" descricao={`Produção de facção · ${dm(ini)} a ${dm(fim)} · o que chegou e quanto pagar`}
+      <Cabecalho titulo="Ficha da semana" descricao={`Produção de facção · ${dm(ini)} a ${dm(fim)} · ${verValores ? "o que chegou e quanto pagar" : "o que chegou de cada OP"}`}
         acoes={<BotaoImprimir rotulo="Imprimir ficha" />} />
 
       <div className="fs-semana">
@@ -127,15 +130,17 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
 
       <div className="kpis">
         <Kpi titulo="Peças lançadas" valor={String(totalPecas)} nota={aConferir.length ? `${aConferir.length} ${aConferir.length === 1 ? "OP espera" : "OPs esperam"} conferência` : `${lista.length} ${lista.length === 1 ? "OP" : "OPs"} · tudo conferido`} />
-        <Kpi titulo="Facções" valor={reais(totalFaccoes)} nota={semValor.length ? `${semValor.length} OP sem valor por peça` : "todas com valor"} />
-        <Kpi titulo="Gerência (semanal)" valor={reais(gerencia)} nota="valor fixo da semana" />
-        <Kpi titulo="Total a pagar" valor={reais(totalPagar)} nota="facções + gerência" destaque />
+        {verValores && <>
+          <Kpi titulo="Facções" valor={reais(totalFaccoes)} nota={semValor.length ? `${semValor.length} OP sem valor por peça` : "todas com valor"} />
+          <Kpi titulo="Gerência (semanal)" valor={reais(gerencia)} nota="valor fixo da semana" />
+          <Kpi titulo="Total a pagar" valor={reais(totalPagar)} nota="facções + gerência" destaque />
+        </>}
       </div>
 
-      {podeEditar && <LancarProducao ops={opsLancar} hoje={hoje} />}
+      {podeEditar && <LancarProducao ops={verValores ? opsLancar : opsLancar.map((o) => ({ ...o, valor: null }))} hoje={hoje} verValores={verValores} />}
 
       <section className="painel fs-ficha">
-        <div className="painel-topo"><div><h2>Produção de facção</h2><p>O que a produção lançou nesta semana, por OP e cor. A facção recebe pelo lançado.</p></div></div>
+        <div className="painel-topo"><div><h2>Produção de facção</h2><p>O que a produção lançou nesta semana, por OP e cor.{verValores ? " A facção recebe pelo lançado." : ""}</p></div></div>
         {lista.length || extras.length ? (<>
           {/* Celular: um cartão por OP */}
           <div className="fs-cartoes">
@@ -152,9 +157,9 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
                       <li key={cor}><span>{cor}</span><span className="fs-tams">{Object.entries(q).sort((a, b) => ordemTam(a[0]) - ordemTam(b[0])).map(([t, n]) => `${t} ${n}`).join(" · ")}</span><b>{Object.values(q).reduce((x, y) => x + y, 0)}</b></li>
                     ))}
                   </ul>
-                  <footer>
+                  {!verValores ? <footer><span>Total da OP</span><b>{pc} peças</b></footer> : <footer>
                     <span>{pc} peças ×</span>
-                    {podeEditar ? (
+                    {editaValor ? (
                       <FormAcao acao={salvarValorLancamento} className="fs-valor-form">
                         <input type="hidden" name="id" value={g.chave} />
                         <input name="valor" inputMode="decimal" defaultValue={campo(g.valor)} placeholder="0,00" aria-label={`Valor por peça da OP ${g.numero ?? ""}`} className={g.valor == null ? "falta" : undefined} />
@@ -162,7 +167,7 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
                       </FormAcao>
                     ) : <span>{g.valor != null ? reais(g.valor) : "—"}</span>}
                     <b>{g.valor != null ? reais(pc * g.valor) : "—"}</b>
-                  </footer>
+                  </footer>}
                   {podeEditar && !g.conferido && <form action={desfazerLancamento} className="fs-desfazer"><input type="hidden" name="id" value={g.chave} /><button type="submit" className="botao-link perigo">Desfazer lançamento</button></form>}
                 </article>
               );
@@ -173,15 +178,25 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
                   {podeEditar && <form action={excluirExtra}><input type="hidden" name="id" value={e.id} /><button type="submit" className="fx-tirar" aria-label={`Excluir ${e.descricao}`}><Icone nome="fechar" tamanho={14} /></button></form>}
                 </header>
                 {e.grade.length > 0 && <ul>{e.grade.map((g) => <li key={g.cor}><span>{g.cor}</span><span className="fs-tams">{Object.entries(g.q).sort((a, b) => ordemTam(a[0]) - ordemTam(b[0])).map(([t, q]) => `${t} ${q}`).join(" · ")}</span><b>{Object.values(g.q).reduce((x, y) => x + Number(y), 0)}</b></li>)}</ul>}
-                <footer><span>{e.pecas ?? "—"} peças × {e.valor_unitario != null ? reais(e.valor_unitario) : "—"}</span><b>{reais(e.total)}</b></footer>
+                {verValores ? (
+                  <footer><span>{e.pecas ?? "—"} peças ×</span>
+                    {editaValor ? (
+                      <FormAcao acao={salvarValorExtra} className="fs-valor-form">
+                        <input type="hidden" name="id" value={e.id} />
+                        <input name="valor" inputMode="decimal" defaultValue={campo(e.valor_unitario)} placeholder="0,00" aria-label={`Valor por peça de ${e.descricao}`} className={e.valor_unitario == null ? "falta" : undefined} />
+                        <BotaoEnviar className="botao-link" enviando="…">ok</BotaoEnviar>
+                      </FormAcao>
+                    ) : <span>{e.valor_unitario != null ? reais(e.valor_unitario) : "—"}</span>}
+                    <b>{reais(e.total)}</b></footer>
+                ) : <footer><span>Total</span><b>{e.pecas ?? "—"} peças</b></footer>}
               </article>
             ))}
-            <div className="fs-cartoes-total"><span>{totalPecas} peças</span><b>{reais(totalFaccoes)}</b></div>
+            <div className="fs-cartoes-total"><span>{totalPecas} peças</span>{verValores && <b>{reais(totalFaccoes)}</b>}</div>
           </div>
           <div className="tabela-rolagem fs-tabela-caixa">
             <table className="tabela fs-tabela">
               <thead>
-                <tr><th>OP</th><th>Modelo</th><th>Cor</th>{tamanhos.map((t) => <th key={t} className="num">{t}</th>)}<th className="num">Peças</th><th className="num">R$ unid</th><th className="num">R$ total</th><th>Facção</th><th className="fs-sem-imprimir">Conferência</th></tr>
+                <tr><th>OP</th><th>Modelo</th><th>Cor</th>{tamanhos.map((t) => <th key={t} className="num">{t}</th>)}<th className="num">Peças</th>{verValores && <><th className="num">R$ unid</th><th className="num">R$ total</th></>}<th>Facção</th><th className="fs-sem-imprimir">Conferência</th></tr>
               </thead>
               <tbody>
                 {lista.map((g) => {
@@ -195,9 +210,9 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
                         <td>{cor}</td>
                         {tamanhos.map((t) => <td key={t} className="num">{q[t] || "—"}</td>)}
                         <td className="num"><b>{pc}</b></td>
-                        {i === 0 && (
+                        {verValores && i === 0 && (
                           <td rowSpan={cores.length} className="num fs-valor">
-                            {podeEditar ? (
+                            {editaValor ? (
                               <FormAcao acao={salvarValorLancamento} className="fs-valor-form">
                                 <input type="hidden" name="id" value={g.chave} />
                                 <input name="valor" inputMode="decimal" defaultValue={campo(g.valor)} placeholder="0,00" aria-label={`Valor por peça da OP ${g.numero ?? ""}`} className={g.valor == null ? "falta" : undefined} />
@@ -206,7 +221,7 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
                             ) : g.valor != null ? reais(g.valor) : "—"}
                           </td>
                         )}
-                        <td className="num">{g.valor != null ? reais(pc * g.valor) : "—"}</td>
+                        {verValores && <td className="num">{g.valor != null ? reais(pc * g.valor) : "—"}</td>}
                         {i === 0 && <td rowSpan={cores.length}>{g.faccao ?? "—"}</td>}
                         {i === 0 && (
                           <td rowSpan={cores.length} className="fs-sem-imprimir fs-status">
@@ -230,8 +245,16 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
                       {tamanhos.map((t) => <td key={t} className="num">{g.q[t] ? g.q[t] : ""}</td>)}
                       {i === 0 && <>
                         <td rowSpan={cores.length} className="num"><b>{e.pecas ?? "—"}</b></td>
-                        <td rowSpan={cores.length} className="num">{e.valor_unitario != null ? reais(e.valor_unitario) : "—"}</td>
-                        <td rowSpan={cores.length} className="num">{reais(e.total)}</td>
+                        {verValores && <>
+                          <td rowSpan={cores.length} className="num">{editaValor ? (
+                            <FormAcao acao={salvarValorExtra} className="fs-valor-form">
+                              <input type="hidden" name="id" value={e.id} />
+                              <input name="valor" inputMode="decimal" defaultValue={campo(e.valor_unitario)} placeholder="0,00" aria-label={`Valor por peça de ${e.descricao}`} className={e.valor_unitario == null ? "falta" : undefined} />
+                              <BotaoEnviar className="botao-link" enviando="…">ok</BotaoEnviar>
+                            </FormAcao>
+                          ) : e.valor_unitario != null ? reais(e.valor_unitario) : "—"}</td>
+                          <td rowSpan={cores.length} className="num">{reais(e.total)}</td>
+                        </>}
                         <td rowSpan={cores.length} colSpan={2}>
                           <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>{e.faccao ?? "—"}
                             {podeEditar && <form action={excluirExtra} className="fs-sem-imprimir"><input type="hidden" name="id" value={e.id} /><button type="submit" className="fx-tirar" aria-label={`Excluir ${e.descricao}`}><Icone nome="fechar" tamanho={14} /></button></form>}
@@ -243,38 +266,40 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
                 })}
               </tbody>
               <tfoot>
-                <tr><td colSpan={3 + tamanhos.length}>Total</td><td className="num">{totalPecas}</td><td /><td className="num">{reais(totalFaccoes)}</td><td colSpan={2} /></tr>
+                <tr><td colSpan={3 + tamanhos.length}>Total</td><td className="num">{totalPecas}</td>{verValores && <><td /><td className="num">{reais(totalFaccoes)}</td></>}<td colSpan={2} /></tr>
               </tfoot>
             </table>
           </div>
         </>) : (
           <Vazio titulo="Nada lançado nesta semana" texto="Use “Lançar produção” para registrar o que a facção entregou de cada OP." />
         )}
-        {semValor.length > 0 && <p className="painel-corpo mini fs-sem-imprimir"><Icone nome="alerta" tamanho={14} /> Falta o valor por peça de {semValor.map((g) => `OP ${g.numero ?? g.modelo}`).join(", ")}. Digite na coluna R$ unid.</p>}
+        {verValores && semValor.length > 0 && <p className="painel-corpo mini fs-sem-imprimir"><Icone nome="alerta" tamanho={14} /> Falta o valor por peça de {semValor.map((g) => `OP ${g.numero ?? g.modelo}`).join(", ")}. Digite na coluna R$ unid.</p>}
 
       </section>
 
       <div className="fs-baixo">
-        <section className="painel">
+        {verValores && <section className="painel">
           <div className="painel-topo"><div><h2>Pagamentos</h2><p>Por facção, nesta semana</p></div></div>
           <ul className="fx-lista fs-pag">
             {[...pag.entries()].sort((a, b) => b[1] - a[1]).map(([f, v]) => <li key={f}><span>{f}</span><span className="fx-valor">{reais(v)}</span></li>)}
             <li><span>Gerência da produção (semanal)</span><span className="fx-valor">{reais(gerencia)}</span></li>
           </ul>
           <div className="fx-rodape" style={{ margin: "0 20px 18px" }}><span>Total a pagar</span><span>{reais(totalPagar)}</span></div>
-        </section>
+        </section>}
         <section className="painel">
-          <div className="painel-topo"><div><h2>Resumo</h2><p>Valor da gerência e observações da semana</p></div></div>
+          <div className="painel-topo"><div><h2>Resumo</h2><p>{verValores ? "Valor da gerência e observações da semana" : "Peças e observações da semana"}</p></div></div>
           <ul className="fx-lista fs-pag">
             <li><span>Total de peças</span><span className="fx-valor">{totalPecas}</span></li>
-            <li><span>Valor semanal (gerência)</span><span className="fx-valor">{reais(gerencia)}</span></li>
-            <li><span><b>Total a pagar</b></span><span className="fx-valor"><b>{reais(totalPagar)}</b></span></li>
+            {verValores && <>
+              <li><span>Valor semanal (gerência)</span><span className="fx-valor">{reais(gerencia)}</span></li>
+              <li><span><b>Total a pagar</b></span><span className="fx-valor"><b>{reais(totalPagar)}</b></span></li>
+            </>}
           </ul>
           {ficha?.observacao && <p className="painel-corpo mini">{ficha.observacao}</p>}
           {podeEditar && (
             <FormAcao acao={salvarGerencia} className="fs-ger-form fs-sem-imprimir">
               <input type="hidden" name="semana" value={ini} />
-              <div className="campo"><label htmlFor="g-val">Valor semanal da gerência</label><input id="g-val" name="gerencia" inputMode="decimal" defaultValue={campo(gerencia)} /></div>
+              {verValores && <div className="campo"><label htmlFor="g-val">Valor semanal da gerência</label><input id="g-val" name="gerencia" inputMode="decimal" defaultValue={campo(gerencia)} /></div>}
               <div className="campo"><label htmlFor="g-obs">Observações</label><input id="g-obs" name="observacao" maxLength={1000} defaultValue={ficha?.observacao ?? ""} placeholder="Opcional" /></div>
               <BotaoEnviar className="botao secundario pequeno">Salvar</BotaoEnviar>
             </FormAcao>
