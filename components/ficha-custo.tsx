@@ -107,7 +107,9 @@ export function FichaCusto({ itensIniciais, taxasIniciais, precoAtual, insumos =
                   <b className="ficha-total">{brl(totalItem(it))}</b>
                   <button type="button" className="fx-tirar" onClick={() => setItens((l) => l.filter((_, j) => j !== i))} aria-label="Tirar item"><Icone nome="fechar" tamanho={16} /></button>
                 </div>
-                {avisoUnidade(it.unidade) && <small className="nota-dica">{avisoUnidade(it.unidade)}: {it.quantidade} {it.unidade} = {brl(totalItem(it))}</small>}
+                {avisoUnidade(it.unidade) && <small className="nota-dica">{avisoUnidade(it.unidade)}: {it.quantidade} {it.unidade} = {brl(totalItem(it))}
+                  {/^(cm|mm)/i.test(it.unidade.trim()) && num(it.quantidade) > 0 && num(it.quantidade) < 10 && <> · <b>Era {it.quantidade} metro?</b> <button type="button" className="botao-link" onClick={() => mudar(i, "unidade", "m")}>trocar para m</button></>}
+                </small>}
                 {s?.ultimo_preco != null && (() => {
                   const pm = precoMetro(s, rendLocal[i] ? num(rendLocal[i]) : undefined);
                   const usar = pm ?? Number(s.ultimo_preco);
