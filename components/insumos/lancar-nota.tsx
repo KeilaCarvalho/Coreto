@@ -5,16 +5,17 @@ import { Icone } from "@/components/icone";
 import { num } from "@/components/ficha-custo";
 import { lerNotaFiscal } from "@/app/(sistema)/produto/insumos/acoes";
 
-export type InsumoSalvo = { nome: string; tipo: "tecido" | "aviamento" | "outro"; unidade: string; ultimo_preco: number | null; ultimo_preco_em: string | null; ultimo_fornecedor?: string | null; gramatura?: number | null };
-type Linha = { nome: string; tipo: InsumoSalvo["tipo"]; unidade: string; quantidade: string; valor: string };
+export type InsumoSalvo = { nome: string; tipo: "tecido" | "aviamento" | "outro"; unidade: string; ultimo_preco: number | null; ultimo_preco_em: string | null; ultimo_fornecedor?: string | null; gramatura?: number | null; metros_por_kg?: number | null };
+type Linha = { nome: string; tipo: InsumoSalvo["tipo"]; unidade: string; quantidade: string; valor: string; metros: string };
+const emKg = (u: string) => /^kg/i.test(u.trim());
 
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const dataBR = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "");
-const nova = (): Linha => ({ nome: "", tipo: "tecido", unidade: "m", quantidade: "", valor: "" });
+const nova = (): Linha => ({ nome: "", tipo: "tecido", unidade: "m", quantidade: "", valor: "", metros: "" });
 
 export type NotaInicial = {
   sem_nota: boolean; numero: string; fornecedor: string; data: string; observacao: string; temArquivo: boolean;
-  itens: { nome: string; tipo: InsumoSalvo["tipo"]; unidade: string; quantidade: number; valor_unitario: number }[];
+  itens: { nome: string; tipo: InsumoSalvo["tipo"]; unidade: string; quantidade: number; valor_unitario: number; metros?: number | null }[];
 };
 const campo = (n: number) => String(n).replace(".", ",");
 
@@ -27,7 +28,7 @@ export function CamposNota({ insumos, hoje, inicial }: { insumos: InsumoSalvo[];
   const [data, setData] = useState(inicial?.data ?? hoje);
   const [observacao, setObservacao] = useState(inicial?.observacao ?? "");
   const [linhas, setLinhas] = useState<Linha[]>(inicial?.itens.length
-    ? inicial.itens.map((i) => ({ nome: i.nome, tipo: i.tipo, unidade: i.unidade, quantidade: inicial.sem_nota && i.quantidade === 1 ? "" : campo(i.quantidade), valor: campo(i.valor_unitario) }))
+    ? inicial.itens.map((i) => ({ nome: i.nome, tipo: i.tipo, unidade: i.unidade, quantidade: inicial.sem_nota && i.quantidade === 1 ? "" : campo(i.quantidade), valor: campo(i.valor_unitario), metros: i.metros ? campo(i.metros) : "" }))
     : [nova()]);
   const [leitura, setLeitura] = useState<{ tipo: "lendo" | "ok" | "erro"; texto: string } | null>(null);
   const escolherArquivo = async (f: File | undefined) => {
@@ -46,7 +47,7 @@ export function CamposNota({ insumos, hoje, inicial }: { insumos: InsumoSalvo[];
       if (n.data && n.data <= hoje) setData(n.data);
       setLinhas(n.itens.map((i) => {
         const s = achar(i.nome);
-        return { nome: s?.nome ?? i.nome, tipo: s?.tipo ?? i.tipo, unidade: s?.unidade ?? i.unidade, quantidade: campo(i.quantidade), valor: campo(i.valor_unitario) };
+        return { nome: s?.nome ?? i.nome, tipo: s?.tipo ?? i.tipo, unidade: s?.unidade ?? i.unidade, quantidade: campo(i.quantidade), valor: campo(i.valor_unitario), metros: "" };
       }));
       const soma = n.itens.reduce((t, i) => t + i.total, 0);
       const bate = Math.abs(soma - n.total) < 0.05;
@@ -70,7 +71,7 @@ export function CamposNota({ insumos, hoje, inicial }: { insumos: InsumoSalvo[];
   const total = linhas.reduce((t, l) => t + num(l.quantidade) * num(l.valor), 0);
   const pacote = JSON.stringify({
     sem_nota: semNota, numero: semNota ? "" : numero, fornecedor, data, observacao,
-    itens: linhas.filter((l) => l.nome.trim()).map((l) => ({ nome: l.nome.trim(), tipo: l.tipo, unidade: l.unidade.trim(), quantidade: num(l.quantidade) || (semNota ? 1 : 0), valor_unitario: num(l.valor) })),
+    itens: linhas.filter((l) => l.nome.trim()).map((l) => ({ nome: l.nome.trim(), tipo: l.tipo, unidade: l.unidade.trim(), quantidade: num(l.quantidade) || (semNota ? 1 : 0), valor_unitario: num(l.valor), metros: emKg(l.unidade) && num(l.metros) > 0 ? num(l.metros) : null })),
   });
 
   return (
@@ -121,6 +122,14 @@ export function CamposNota({ insumos, hoje, inicial }: { insumos: InsumoSalvo[];
                 <b className="ficha-total">{brl(num(l.quantidade) * num(l.valor))}</b>
                 <button type="button" className="fx-tirar" onClick={() => setLinhas((ls) => ls.length > 1 ? ls.filter((_, j) => j !== k) : [nova()])} aria-label="Tirar item"><Icone nome="fechar" tamanho={16} /></button>
               </div>
+              {emKg(l.unidade) && (
+                <div className="nota-metros">
+                  <label>Metros na nota<input className="fx-in valor" inputMode="decimal" value={l.metros} onChange={(e) => mudar(k, "metros", e.target.value)} placeholder="Ex.: 32,5" aria-label={`Metros de ${l.nome || "tecido"} na nota`} /></label>
+                  {num(l.metros) > 0 && num(l.quantidade) > 0
+                    ? <small className="nota-dica">Rende {(num(l.metros) / num(l.quantidade)).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} m por kg · sai a <b>{brl((num(l.quantidade) * num(l.valor)) / num(l.metros))} por metro</b></small>
+                    : <small className="nota-dica">Comprado por kg: coloque os metros que vêm na nota para a precificação calcular por metro.</small>}
+                </div>
+              )}
               {salvo?.ultimo_preco != null && (
                 <small className="nota-dica">Última compra: {brl(Number(salvo.ultimo_preco))} por {salvo.unidade} em {dataBR(salvo.ultimo_preco_em)}
                   {num(l.valor) > 0 && Number(salvo.ultimo_preco) > 0 && num(l.valor) !== Number(salvo.ultimo_preco) && (

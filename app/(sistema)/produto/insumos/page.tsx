@@ -29,7 +29,7 @@ export default async function Insumos({ searchParams }: { searchParams: Promise<
   const supabase = await supabaseServidor();
 
   const [{ data: insR, error: erroTabela }, { data: notasR }] = await Promise.all([
-    supabase.from("insumos").select("id, nome, tipo, unidade, ultimo_preco, ultimo_preco_em, ultimo_fornecedor, gramatura").is("arquivado_em", null).order("nome"),
+    supabase.from("insumos").select("id, nome, tipo, unidade, ultimo_preco, ultimo_preco_em, ultimo_fornecedor, gramatura, metros_por_kg").is("arquivado_em", null).order("nome"),
     supabase.from("notas_compra").select("id, numero, fornecedor, sem_nota, arquivo, emitida_em, valor_total, observacao, criado_em, nota_compra_itens(count)").order("emitida_em", { ascending: false }).order("criado_em", { ascending: false }).limit(200),
   ]);
   const insumos = (insR ?? []) as Insumo[];
@@ -67,12 +67,12 @@ export default async function Insumos({ searchParams }: { searchParams: Promise<
   if (editarId && uuid.test(editarId)) {
     notaEditar = notas.find((n) => n.id === editarId);
     if (notaEditar) {
-      const { data } = await supabase.from("nota_compra_itens").select("quantidade, unidade, valor_unitario, insumos(nome, tipo, unidade)").eq("nota_id", editarId).order("ordem");
-      const itens = (data ?? []) as unknown as { quantidade: number; unidade: string | null; valor_unitario: number; insumos: { nome: string; tipo: InsumoSalvo["tipo"]; unidade: string } | null }[];
+      const { data } = await supabase.from("nota_compra_itens").select("quantidade, unidade, valor_unitario, metros, insumos(nome, tipo, unidade)").eq("nota_id", editarId).order("ordem");
+      const itens = (data ?? []) as unknown as { quantidade: number; unidade: string | null; valor_unitario: number; metros: number | null; insumos: { nome: string; tipo: InsumoSalvo["tipo"]; unidade: string } | null }[];
       inicialEditar = {
         sem_nota: notaEditar.sem_nota, numero: notaEditar.numero ?? "", fornecedor: notaEditar.fornecedor ?? "", data: notaEditar.emitida_em,
         observacao: notaEditar.observacao ?? "", temArquivo: !!notaEditar.arquivo,
-        itens: itens.map((i) => ({ nome: i.insumos?.nome ?? "", tipo: i.insumos?.tipo ?? "aviamento", unidade: i.unidade ?? i.insumos?.unidade ?? "un", quantidade: Number(i.quantidade), valor_unitario: Number(i.valor_unitario) })),
+        itens: itens.map((i) => ({ nome: i.insumos?.nome ?? "", tipo: i.insumos?.tipo ?? "aviamento", unidade: i.unidade ?? i.insumos?.unidade ?? "un", quantidade: Number(i.quantidade), valor_unitario: Number(i.valor_unitario), metros: i.metros == null ? null : Number(i.metros) })),
       };
     }
   }
@@ -173,13 +173,14 @@ export default async function Insumos({ searchParams }: { searchParams: Promise<
                   </div>
                   <div className="campo"><label htmlFor="ed-unidade">Unidade</label><input id="ed-unidade" name="unidade" defaultValue={insumoAberto.unidade} required placeholder="m, un, kg" /></div>
                   <div className="campo"><label htmlFor="ed-gramatura">Gramatura (g/m²)</label><input id="ed-gramatura" name="gramatura" inputMode="numeric" defaultValue={insumoAberto.gramatura ?? ""} placeholder="Ex.: 155 (só tecido)" /></div>
+                  <div className="campo"><label htmlFor="ed-rend">Rendimento (metros por kg)</label><input id="ed-rend" name="metros_por_kg" inputMode="decimal" defaultValue={insumoAberto.metros_por_kg != null ? String(insumoAberto.metros_por_kg).replace(".", ",") : ""} placeholder="Só tecido por kg. Ex.: 3,2" /></div>
                 </div>
                 <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}><BotaoEnviar>Salvar item</BotaoEnviar></div>
               </FormAcao>
             </details>
             <div className="bloco-janela">
               <h3>Último preço pago</h3>
-              <p>{insumoAberto.ultimo_preco_em ? `Nota de ${dataCurta(insumoAberto.ultimo_preco_em)} · ${insumoAberto.ultimo_fornecedor}` : "Ainda sem nota"}{insumoAberto.gramatura ? ` · ${insumoAberto.gramatura} g/m²` : ""}</p>
+              <p>{insumoAberto.ultimo_preco_em ? `Nota de ${dataCurta(insumoAberto.ultimo_preco_em)} · ${insumoAberto.ultimo_fornecedor}` : "Ainda sem nota"}{insumoAberto.gramatura ? ` · ${insumoAberto.gramatura} g/m²` : ""}{insumoAberto.metros_por_kg && insumoAberto.ultimo_preco != null && /^kg/i.test(insumoAberto.unidade) ? ` · rende ${String(Number(insumoAberto.metros_por_kg)).replace(".", ",")} m/kg = ${reais(Number(insumoAberto.ultimo_preco) / Number(insumoAberto.metros_por_kg))} por metro` : ""}</p>
               <p style={{ fontSize: 28, fontWeight: 700, color: "var(--tinta)", letterSpacing: "-.02em" }}>{insumoAberto.ultimo_preco != null ? reais(Number(insumoAberto.ultimo_preco)) : "—"}<span className="mini"> / {insumoAberto.unidade}</span></p>
             </div>
             <div className="bloco-janela">

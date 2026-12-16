@@ -11,6 +11,7 @@ const Item = z.object({
   unidade: z.string().trim().max(10),
   quantidade: z.number().positive("A quantidade precisa ser maior que zero."),
   valor_unitario: z.number().min(0, "O valor não pode ser negativo."),
+  metros: z.number().positive().max(1000000).nullable().optional(),
 });
 const Nota = z.object({
   sem_nota: z.boolean(),
@@ -108,7 +109,7 @@ export async function editarNota(_: EstadoAcao, dados: FormData): Promise<Estado
   // Insumos: reaproveita pelo nome (sem diferenciar maiúsculas) ou cria.
   const { data: existentes } = await supabase.from("insumos").select("id, nome").is("arquivado_em", null);
   const porNome = new Map((existentes ?? []).map((i) => [i.nome.trim().toLowerCase(), i.id as string]));
-  const novosItens: { nota_id: string; ordem: number; insumo_id: string; quantidade: number; unidade: string | null; valor_unitario: number }[] = [];
+  const novosItens: { nota_id: string; ordem: number; insumo_id: string; quantidade: number; unidade: string | null; valor_unitario: number; metros: number | null }[] = [];
   for (const [k, item] of n.itens.entries()) {
     let insumo = porNome.get(item.nome.toLowerCase());
     if (!insumo) {
@@ -117,7 +118,7 @@ export async function editarNota(_: EstadoAcao, dados: FormData): Promise<Estado
       insumo = criado.id as string;
       porNome.set(item.nome.toLowerCase(), insumo);
     }
-    novosItens.push({ nota_id: id, ordem: k + 1, insumo_id: insumo, quantidade: item.quantidade, unidade: item.unidade || null, valor_unitario: item.valor_unitario });
+    novosItens.push({ nota_id: id, ordem: k + 1, insumo_id: insumo, quantidade: item.quantidade, unidade: item.unidade || null, valor_unitario: item.valor_unitario, metros: item.metros ?? null });
   }
 
   const { data: antigos } = await supabase.from("nota_compra_itens").select("id, insumo_id").eq("nota_id", id);
@@ -149,13 +150,15 @@ const InsumoEdicao = z.object({
   unidade: z.string().trim().min(1, "Informe a unidade.").max(10),
   gramatura: z.preprocess((v) => (v == null || String(v).trim() === "" ? null : Number(String(v).replace(",", "."))),
     z.number({ invalid_type_error: "Gramatura: use só números (g/m²)." }).int("Gramatura: use número inteiro (g/m²).").positive("Gramatura precisa ser maior que zero.").max(2000).nullable()),
+  metros_por_kg: z.preprocess((v) => (v == null || String(v).trim() === "" ? null : Number(String(v).replace(",", "."))),
+    z.number({ invalid_type_error: "Rendimento: use só números (metros por kg)." }).positive("Rendimento precisa ser maior que zero.").max(500).nullable()),
 });
 
 /** Corrige nome, tipo ou unidade de um item. */
 export async function editarInsumo(_: EstadoAcao, dados: FormData): Promise<EstadoAcao> {
   const id = String(dados.get("id") ?? "");
   if (!uuid.test(id)) return { erro: "Item inválido." };
-  const lido = InsumoEdicao.safeParse({ nome: dados.get("nome"), tipo: dados.get("tipo"), unidade: dados.get("unidade"), gramatura: dados.get("gramatura") });
+  const lido = InsumoEdicao.safeParse({ nome: dados.get("nome"), tipo: dados.get("tipo"), unidade: dados.get("unidade"), gramatura: dados.get("gramatura"), metros_por_kg: dados.get("metros_por_kg") });
   if (!lido.success) return { erro: lido.error.issues[0].message };
   const supabase = await supabaseServidor();
   const { data, error } = await supabase.from("insumos").update(lido.data).eq("id", id).select("id");

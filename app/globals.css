@@ -3379,3 +3379,9 @@ a.vv-dia { text-decoration: none; color: inherit; }
 
 /* Histórico de metas */
 .vm-hist td.vm-ok { color: #0a8f92; font-weight: 600; }
+
+/* Tecido por kg: metros da nota */
+.nota-metros { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 4px 0 2px; }
+.nota-metros label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--suave); }
+.nota-metros .fx-in { width: 90px; }
+.ficha-rend { width: 70px !important; display: inline-block; padding: 2px 6px !important; }

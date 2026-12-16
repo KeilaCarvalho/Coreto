@@ -31,6 +31,13 @@ export function num(texto: string) {
   return Number.isFinite(n) ? n : 0;
 }
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const dec = (v: number) => String(Math.round(v * 100) / 100).replace(".", ",");
+const emKg = (u: string | null | undefined) => /^kg/i.test(String(u ?? "").trim());
+/** Preço por metro de um tecido comprado por kg: preço do kg ÷ metros que 1 kg rende (vem dos metros da nota). */
+const precoMetro = (s: InsumoSalvo, rend?: number) => {
+  const r = rend ?? (s.metros_por_kg ? Number(s.metros_por_kg) : 0);
+  return emKg(s.unidade) && s.ultimo_preco != null && r > 0 ? Number(s.ultimo_preco) / r : null;
+};
 const pct = (v: number) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
 const novoItem = (tipo: ItemFicha["tipo"]): ItemFicha => ({ tipo, descricao: "", quantidade: "1", unidade: GRUPOS.find((g) => g.tipo === tipo)!.unidade, valor_unitario: "" });
 
@@ -41,6 +48,7 @@ const novoItem = (tipo: ItemFicha["tipo"]): ItemFicha => ({ tipo, descricao: "",
 export function FichaCusto({ itensIniciais, taxasIniciais, precoAtual, insumos = [], temPadrao = false, veioDoPadrao = false }: { itensIniciais: ItemFicha[]; taxasIniciais: Taxas; precoAtual: number | null; insumos?: InsumoSalvo[]; temPadrao?: boolean; veioDoPadrao?: boolean }) {
   const [itens, setItens] = useState<ItemFicha[]>(itensIniciais.length ? itensIniciais : [novoItem("material"), novoItem("mao_de_obra")]);
   const [taxas, setTaxas] = useState<Taxas>(taxasIniciais);
+  const [rendLocal, setRendLocal] = useState<Record<number, string>>({});
   const [preco, setPreco] = useState(precoAtual != null ? precoAtual.toFixed(2).replace(".", ",") : "");
 
   const achar = (nome: string) => insumos.find((s) => s.nome.trim().toLowerCase() === nome.trim().toLowerCase());
@@ -50,8 +58,11 @@ export function FichaCusto({ itensIniciais, taxasIniciais, precoAtual, insumos =
     // Item que já veio numa nota: traz a unidade e o último preço pago.
     const s = campo === "descricao" ? achar(valor) : undefined;
     if (s) {
-      novo.unidade = s.unidade;
-      if (s.ultimo_preco != null) novo.valor_unitario = String(Number(s.ultimo_preco)).replace(".", ",");
+      const pm = precoMetro(s);
+      // Tecido comprado por kg: a ficha da facção vem em metros, então usa o preço por metro da nota.
+      novo.unidade = pm != null ? "m" : s.unidade;
+      const p = pm ?? (s.ultimo_preco != null ? Number(s.ultimo_preco) : null);
+      if (p != null) novo.valor_unitario = dec(p);
       if (it.tipo === "mao_de_obra") novo.tipo = "material";
     }
     return novo;
@@ -97,9 +108,22 @@ export function FichaCusto({ itensIniciais, taxasIniciais, precoAtual, insumos =
                   <button type="button" className="fx-tirar" onClick={() => setItens((l) => l.filter((_, j) => j !== i))} aria-label="Tirar item"><Icone nome="fechar" tamanho={16} /></button>
                 </div>
                 {avisoUnidade(it.unidade) && <small className="nota-dica">{avisoUnidade(it.unidade)}: {it.quantidade} {it.unidade} = {brl(totalItem(it))}</small>}
-                {s?.ultimo_preco != null && (
-                  <small className="nota-dica">Última nota: {brl(Number(s.ultimo_preco))} por {s.unidade}{s.ultimo_preco_em ? ` em ${s.ultimo_preco_em.split("-").reverse().join("/")}` : ""}
-                    {num(it.valor_unitario) !== Number(s.ultimo_preco) && <> · <button type="button" className="botao-link" onClick={() => mudar(i, "valor_unitario", String(Number(s.ultimo_preco)).replace(".", ","))}>usar esse preço</button></>}
+                {s?.ultimo_preco != null && (() => {
+                  const pm = precoMetro(s, rendLocal[i] ? num(rendLocal[i]) : undefined);
+                  const usar = pm ?? Number(s.ultimo_preco);
+                  return (
+                    <small className="nota-dica">Última nota: {brl(Number(s.ultimo_preco))} por {s.unidade}{s.ultimo_preco_em ? ` em ${s.ultimo_preco_em.split("-").reverse().join("/")}` : ""}
+                      {pm != null && <> · rende {(Number(s.ultimo_preco) / pm).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} m/kg = <b>{brl(pm)} por metro</b></>}
+                      {(Math.abs(num(it.valor_unitario) - usar) > 0.005 || (pm != null && !/^m$/i.test(it.unidade.trim()))) && <> · <button type="button" className="botao-link" onClick={() => { mudar(i, "valor_unitario", dec(usar)); if (pm != null) mudar(i, "unidade", "m"); }}>usar {pm != null ? "preço por metro" : "esse preço"}</button></>}
+                    </small>
+                  );
+                })()}
+                {s && emKg(s.unidade) && !s.metros_por_kg && (
+                  <small className="nota-dica nota-dica-extra">
+                    Comprado por kg e a nota foi lançada sem os metros. Quantos metros rende 1 kg?{" "}
+                    <input className="fx-in valor ficha-rend" inputMode="decimal" value={rendLocal[i] ?? ""} placeholder="m/kg" aria-label="Metros por kg"
+                      onChange={(e) => { const v = e.target.value; setRendLocal((r) => ({ ...r, [i]: v })); const pm = precoMetro(s, num(v)); if (pm != null) { mudar(i, "valor_unitario", dec(pm)); mudar(i, "unidade", "m"); } }} />
+                    {" "}(metros da nota ÷ kg da nota). Para guardar, coloque os metros na nota em “Notas e insumos”.
                   </small>
                 )}
                 {s && (s.ultimo_fornecedor || s.tipo === "tecido") && (
