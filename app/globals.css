@@ -3385,3 +3385,38 @@ a.vv-dia { text-decoration: none; color: inherit; }
 .nota-metros label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--suave); }
 .nota-metros .fx-in { width: 90px; }
 .ficha-rend { width: 70px !important; display: inline-block; padding: 2px 6px !important; }
+
+/* ---------- Fluxo de caixa (previsão dia a dia) ---------- */
+.fc-filtros { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+.fc-negativo { color: var(--erro); }
+.fc-grafico svg { display: block; width: 100%; height: 200px; }
+.fc-barra { fill: var(--marca); }
+.fc-barra.apertado { fill: #f2d98a; }
+.fc-barra.negativo { fill: var(--erro); }
+.fc-linha-zero { stroke: var(--tinta); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .5; }
+.fc-linha-minimo { stroke: var(--alerta); stroke-width: 1; stroke-dasharray: 6 5; vector-effect: non-scaling-stroke; }
+.fc-eixo { display: flex; margin-top: 6px; }
+.fc-eixo span { flex: 1 1 0; min-width: 0; font-size: 10.5px; color: var(--suave); white-space: nowrap; overflow: visible; }
+.fc-bancos { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; padding: 4px 22px 22px; }
+.fc-banco { border: 1px solid var(--linha); border-radius: 14px; padding: 14px; display: grid; gap: 10px; }
+.fc-banco.apertado { border-color: #f5dcb3; background: var(--alerta-fundo); }
+.fc-banco.negativo { border-color: #f5c9c4; background: var(--erro-fundo); }
+.fc-banco-topo { display: flex; align-items: center; gap: 10px; }
+.fc-banco-topo .marcador { width: 30px; height: 30px; font-size: 11px; border-radius: 10px; }
+.fc-banco dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
+.fc-banco dt { font-size: 11.5px; color: var(--suave); }
+.fc-banco dd { margin: 0; font-weight: 700; font-size: 14.5px; white-space: nowrap; }
+.fc-tabela td { vertical-align: top; }
+.fc-tabela tr.fc-hoje td { background: var(--verde-50); }
+.fc-saldo { white-space: nowrap; }
+.fc-saldo.apertado { color: var(--alerta); }
+.fc-saldo.negativo { color: var(--erro); }
+.fc-contas summary { cursor: pointer; white-space: nowrap; list-style: none; }
+.fc-contas summary::-webkit-details-marker { display: none; }
+.fc-contas summary::after { content: " ▾"; color: var(--suave); font-size: 11px; }
+.fc-contas[open] summary::after { content: " ▴"; }
+.fc-contas ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; min-width: 260px; }
+.fc-contas li { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; }
+.fc-contas li > span:first-child { display: grid; min-width: 0; }
+.fc-contas small { color: var(--suave); font-size: 11.5px; }
+.fc-notas ul { margin: 0; padding-left: 40px; display: grid; gap: 6px; font-size: 13px; color: var(--suave); }
