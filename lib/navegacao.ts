@@ -3,8 +3,11 @@ export type Acao = "ver" | "criar" | "editar" | "aprovar";
 
 import type { NomeIcone } from "@/components/icone";
 
-export type ItemMenu = { rotulo: string; href: string; modulo: Modulo; acao?: Acao; icone: NomeIcone; fase?: string };
+export type ItemMenu = { rotulo: string; href: string; modulo: Modulo; acao?: Acao; icone: NomeIcone; fase?: string; perfis?: string[] };
 export type GrupoMenu = { rotulo: string; itens: ItemMenu[] };
+
+/** Fluxo de caixa ainda em ajuste: por enquanto só o perfil Administração vê. */
+export const PERFIS_FLUXO_CAIXA = ["Administração"];
 
 /**
  * Menu do sistema, na ordem do roteiro.
@@ -37,7 +40,7 @@ export const MENU: GrupoMenu[] = [
   { rotulo: "Financeiro", itens: [
     { rotulo: "Resumo do dia", href: "/financeiro/resumo", modulo: "resumo", icone: "calendario" },
     { rotulo: "Fluxo financeiro", href: "/financeiro/fluxo", modulo: "financeiro", icone: "financeiro" },
-    { rotulo: "Fluxo de caixa", href: "/financeiro/caixa", modulo: "financeiro", icone: "cifrao" },
+    { rotulo: "Fluxo de caixa", href: "/financeiro/caixa", modulo: "financeiro", icone: "cifrao", perfis: PERFIS_FLUXO_CAIXA },
     { rotulo: "Contas a pagar", href: "/financeiro/contas", modulo: "financeiro", icone: "banco" },
     { rotulo: "Contas a receber", href: "/financeiro/receber", modulo: "financeiro", icone: "entrada" },
     { rotulo: "Resultados", href: "/financeiro/resultados", modulo: "financeiro", icone: "diagonal" },
@@ -62,9 +65,12 @@ export const MENU: GrupoMenu[] = [
   ] },
 ];
 
-/** Menu filtrado pelas permissões de quem está logado. */
-export function menuPara(pode: (modulo: Modulo, acao?: Acao) => boolean): GrupoMenu[] {
-  return MENU.map((g) => ({ ...g, itens: g.itens.filter((i) => pode(i.modulo, i.acao)) })).filter((g) => g.itens.length);
+/** Menu filtrado pelas permissões (e, quando o item pede, pelo perfil) de quem está logado. */
+export function menuPara(pode: (modulo: Modulo, acao?: Acao) => boolean, perfilNome: string | null = null): GrupoMenu[] {
+  return MENU.map((g) => ({
+    ...g,
+    itens: g.itens.filter((i) => pode(i.modulo, i.acao) && (!i.perfis || (perfilNome !== null && i.perfis.includes(perfilNome)))),
+  })).filter((g) => g.itens.length);
 }
 
 export const EM_BREVE: Record<string, { titulo: string; fase: string; texto: string }> = {

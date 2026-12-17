@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { PERFIS_FLUXO_CAIXA } from "@/lib/navegacao";
 import { exigir } from "@/lib/sessao";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { Cabecalho, Vazio } from "@/components/cabecalho";
@@ -69,7 +71,8 @@ function Grafico({ linhas, minimo }: { linhas: DiaCaixa[]; minimo: number }) {
 }
 
 export default async function FluxoDeCaixa({ searchParams }: { searchParams: Promise<Params> }) {
-  await exigir("financeiro");
+  const sessao = await exigir("financeiro");
+  if (!sessao.perfilNome || !PERFIS_FLUXO_CAIXA.includes(sessao.perfilNome)) redirect("/?aviso=sem-permissao");
   const p = await searchParams;
   const dias = PERIODOS.includes(Number(p.dias)) ? Number(p.dias) : 30;
   const comVendas = p.vendas !== "sem";
