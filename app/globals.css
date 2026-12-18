@@ -3469,3 +3469,17 @@ a.vv-dia { text-decoration: none; color: inherit; }
   .pv-curva { display: block; }
   .pv-barras { display: none; }
 }
+
+/* Resultados no celular: Entrou × saiu em lista de meses */
+.rs-lista-meses { display: none; list-style: none; margin: 0; padding: 0 0 6px; }
+.rs-lista-meses li { padding: 12px 18px; border-top: 1px solid var(--linha); }
+.rs-lm-topo { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 6px; font-size: 14.5px; }
+.rs-lm-topo .neg { color: var(--erro, #b42318); } .rs-lm-topo .pos { color: #1d7a4e; }
+.rs-lm-barra { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 11.5px; color: var(--suave); }
+.rs-lm-barra i { display: block; height: 8px; min-width: 4px; border-radius: 99px; flex: none; }
+.rs-lm-barra i.e { background: var(--verde-500, #00b3b6); } .rs-lm-barra i.s { background: #1f2933; }
+.rs-lm-barra span { white-space: nowrap; }
+@media (max-width: 700px) {
+  .rs-lista-meses { display: block; }
+  .rs-colunas { display: none; }
+}

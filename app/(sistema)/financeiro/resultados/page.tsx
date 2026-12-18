@@ -290,6 +290,25 @@ function VisaoAno({ ano, meses, completos, mesAtual }: { ano: string; meses: Mes
               );
             })}
           </div>
+          {/* Celular: um mês por linha, o mais novo em cima. */}
+          <ul className="rs-lista-meses">
+            {[...meses].filter((m) => m.vendas > 0 || m.saiu > 0).reverse().map((m) => {
+              const temContas = completos.some((c) => c.mes === m.mes);
+              const res = m.vendas - m.saiu;
+              return (
+                <li key={m.mes}>
+                  <div className="rs-lm-topo">
+                    <b>{mesCurto(m.mes)}</b>
+                    {temContas
+                      ? <b className={res < 0 ? "neg" : "pos"}>{res >= 0 ? "+" : "−"}{mil(Math.abs(res))}</b>
+                      : <span className="mini">sem contas importadas</span>}
+                  </div>
+                  <div className="rs-lm-barra"><i className="e" style={{ width: `${(m.vendas / maior) * 62}%` }} /><span>{reais(m.vendas)}</span></div>
+                  {temContas && <div className="rs-lm-barra"><i className="s" style={{ width: `${(m.saiu / maior) * 62}%` }} /><span>{reais(m.saiu)}</span></div>}
+                </li>
+              );
+            })}
+          </ul>
         </section>
 
         <section className="painel c12">
