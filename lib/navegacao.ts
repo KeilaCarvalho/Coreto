@@ -6,7 +6,7 @@ import type { NomeIcone } from "@/components/icone";
 export type ItemMenu = { rotulo: string; href: string; modulo: Modulo; acao?: Acao; icone: NomeIcone; fase?: string; perfis?: string[] };
 export type GrupoMenu = { rotulo: string; itens: ItemMenu[] };
 
-/** Fluxo de caixa ainda em ajuste: por enquanto só o perfil Administração vê. */
+/** Aba Previsão do Fluxo ainda em ajuste: por enquanto só o perfil Administração vê. */
 export const PERFIS_FLUXO_CAIXA = ["Administração"];
 
 /**
@@ -40,7 +40,6 @@ export const MENU: GrupoMenu[] = [
   { rotulo: "Financeiro", itens: [
     { rotulo: "Resumo do dia", href: "/financeiro/resumo", modulo: "resumo", icone: "calendario" },
     { rotulo: "Fluxo financeiro", href: "/financeiro/fluxo", modulo: "financeiro", icone: "financeiro" },
-    { rotulo: "Fluxo de caixa", href: "/financeiro/caixa", modulo: "financeiro", icone: "cifrao", perfis: PERFIS_FLUXO_CAIXA },
     { rotulo: "Contas a pagar", href: "/financeiro/contas", modulo: "financeiro", icone: "banco" },
     { rotulo: "Contas a receber", href: "/financeiro/receber", modulo: "financeiro", icone: "entrada" },
     { rotulo: "Resultados", href: "/financeiro/resultados", modulo: "financeiro", icone: "diagonal" },

@@ -3420,3 +3420,44 @@ a.vv-dia { text-decoration: none; color: inherit; }
 .fc-contas li > span:first-child { display: grid; min-width: 0; }
 .fc-contas small { color: var(--suave); font-size: 11.5px; }
 .fc-notas ul { margin: 0; padding-left: 40px; display: grid; gap: 6px; font-size: 13px; color: var(--suave); }
+
+/* Fluxo: abas Dia / Previsão */
+.fx-abas { margin-top: 12px; }
+.fx-abas a { font-size: 14px; padding: 8px 18px; }
+.fx-grade > .c6 { grid-column: span 6; }
+@media (max-width: 900px) { .fx-grade > .c6 { grid-column: span 12; } }
+.fx-ca { display: block; font-size: 11.5px; font-weight: 500; color: var(--suave); }
+.fx-ca.ligado { color: var(--verde-700); font-weight: 600; }
+.fx-ca button { font: inherit; font-size: 11.5px; font-weight: 700; color: var(--verde-700); background: none; border: 0; padding: 0; margin-left: 6px; cursor: pointer; text-decoration: underline; }
+.pv-semanas details > summary { list-style: none; cursor: pointer; }
+.pv-semanas details > summary::-webkit-details-marker { display: none; }
+.pv-linha { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); gap: 12px; align-items: center; padding: 14px 22px; border-top: 1px solid var(--linha); font-size: 14.5px; }
+.pv-linha > span:not(:first-child) { text-align: right; white-space: nowrap; }
+.pv-cab { font-size: 11.5px; font-weight: 700; color: var(--suave); text-transform: uppercase; letter-spacing: .05em; padding-top: 10px; padding-bottom: 10px; }
+.pv-semanas details[open] > summary { background: var(--superficie-2); }
+.pv-selo { padding: 3px 10px; border-radius: 999px; }
+.pv-selo.apertado { color: var(--alerta); background: var(--alerta-fundo); }
+.pv-selo.negativo { color: var(--erro); background: var(--erro-fundo); }
+.pv-detalhe { background: var(--superficie-2); padding: 0 22px 14px; }
+.pv-detalhe > p { margin: 8px 0 0; }
+.pv-contas { list-style: none; margin: 0; padding: 0; }
+.pv-contas li { display: grid; grid-template-columns: 46px minmax(0, 1fr) 110px 100px; gap: 10px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--linha); font-size: 13.5px; }
+.pv-contas li small { display: block; color: var(--suave); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-contas li > :last-child { text-align: right; }
+.fc-sem-banco { color: var(--alerta); font-size: 12.5px; }
+.pv-lado { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.pv-bancos { list-style: none; margin: 0; padding: 0; }
+.pv-bancos li { padding: 14px 22px; border-top: 1px solid var(--linha); }
+.pv-banco-nome { display: flex; align-items: center; gap: 10px; }
+.pv-banco-nome .marcador { width: 30px; height: 30px; font-size: 11px; border-radius: 10px; }
+.pv-banco-valores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; font-size: 12px; color: var(--suave); }
+.pv-banco-valores b { display: block; font-size: 15px; color: var(--tinta); white-space: nowrap; }
+.pv-bancos p { margin: 8px 0 0; font-size: 12.5px; }
+.pv-aviso-banco { margin: 0; padding: 12px 22px 16px; border-top: 1px solid var(--linha); font-size: 12.5px; color: var(--alerta); }
+@media (max-width: 700px) {
+  .pv-linha { grid-template-columns: minmax(0, 1fr) auto; padding: 13px 16px; }
+  .pv-linha > span:nth-child(2), .pv-linha > span:nth-child(3), .pv-cab { display: none; }
+  .pv-detalhe { padding: 0 16px 12px; }
+  .pv-contas li { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  .pv-contas li > :nth-child(3) { display: none; }
+}

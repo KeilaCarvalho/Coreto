@@ -134,3 +134,36 @@ export function projetar({ inicio, dias, saldos, movimentos, vendasMedia, comAtr
     menor: { data: menor.data, valor: menor.saldoTotal },
   };
 }
+
+/** Agrupa os dias da previsão por semana (segunda a domingo). */
+export function porSemana(linhas: DiaCaixa[]) {
+  const semanas: { inicio: string; fim: string; entra: number; vendas: number; sai: number; saldo: number; movimentos: MovimentoDia[] }[] = [];
+  for (const l of linhas) {
+    const novaSemana = !semanas.length || diaDaSemana(l.data) === 1;
+    if (novaSemana) semanas.push({ inicio: l.data, fim: l.data, entra: 0, vendas: 0, sai: 0, saldo: 0, movimentos: [] });
+    const s = semanas[semanas.length - 1];
+    s.fim = l.data; s.entra = r2(s.entra + l.entra); s.vendas = r2(s.vendas + l.vendas); s.sai = r2(s.sai + l.sai);
+    s.saldo = l.saldoTotal; s.movimentos.push(...l.movimentos);
+  }
+  return semanas;
+}
+
+/** Saldo de uma conta financeira do Conta Azul (gravado pelo robô). */
+export type SaldoCA = { conta_id: string; nome: string; tipo: string | null; saldo: number; atualizado_em: string };
+
+/** A conta do Conta Azul que corresponde a um banco do Fluxo ("Inter" ↔ "Banco Inter"); aplicação só se não houver outra. */
+export function contaAzulDoBanco(banco: string, saldos: SaldoCA[]): SaldoCA | null {
+  const b = bancoDe(banco);
+  const iguais = saldos.filter((s) => bancoDe(s.nome) === b);
+  return iguais.find((s) => s.tipo !== "APLICACAO") ?? iguais[0] ?? null;
+}
+
+/** Troca o saldo digitado pelo do Conta Azul nos bancos marcados para vir de lá. */
+export function aplicarContaAzul(saldos: LinhaValor[], ca: SaldoCA[], auto: string[]): LinhaValor[] {
+  const ligados = new Set(auto.map(bancoDe));
+  return saldos.map((s) => {
+    if (!ligados.has(bancoDe(s.nome))) return s;
+    const c = contaAzulDoBanco(s.nome, ca);
+    return c ? { ...s, valor: Number(c.saldo) } : s;
+  });
+}

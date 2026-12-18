@@ -13,7 +13,10 @@ import {
   mesDoLancamento, mesPorExtenso, nomeDoDia, rotuloPeriodo, semLancamento, somar, somarDias, totaisFluxo, vendasAoVivo, vendasPorDia, type DadosFluxo, type LinhaValor,
 } from "@/lib/fluxo";
 import { reais } from "@/lib/formatos";
-import { salvarFluxo } from "../acoes";
+import { salvarFluxo, usarContaAzul } from "../acoes";
+import { Previsao } from "@/components/fluxo/previsao";
+import { PERFIS_FLUXO_CAIXA } from "@/lib/navegacao";
+import { aplicarContaAzul, bancoDe, contaAzulDoBanco, type SaldoCA } from "@/lib/fluxo-caixa";
 
 export const metadata = { title: "Fluxo financeiro" };
 
@@ -69,24 +72,47 @@ function Rosca({ linhas, total }: { linhas: LinhaValor[]; total: number }) {
   );
 }
 
-function Medidor({ pagas, aPagar }: { pagas: number; aPagar: number }) {
-  const total = pagas + aPagar;
-  const p = total ? pagas / total : 0;
-  const r = 100, comp = Math.PI * r;
+/** Linha pequena embaixo de cada banco: de onde vem o saldo e quanto o Conta Azul mostra. */
+function InfoContaAzul({ banco, valor, saldos, ligados, pode }: { banco: string; valor: number; saldos: SaldoCA[]; ligados: string[]; pode: boolean }) {
+  const ca = saldos.length ? contaAzulDoBanco(banco, saldos) : null;
+  if (!ca) return null;
+  const ligado = ligados.some((b) => bancoDe(b) === bancoDe(banco));
+  const hora = new Date(ca.atualizado_em).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+  const diferenca = Math.round((valor - Number(ca.saldo)) * 100) / 100;
+  const botao = (ligar: boolean, texto: string) => pode ? (
+    <form action={usarContaAzul} style={{ display: "inline" }}>
+      <input type="hidden" name="banco" value={banco} /><input type="hidden" name="ligar" value={ligar ? "1" : "0"} />
+      <button type="submit">{texto}</button>
+    </form>
+  ) : null;
+  if (ligado) return <small className="fx-ca ligado">✓ Conta Azul · {hora}{botao(false, "digitar")}</small>;
   return (
-    <svg viewBox="0 0 260 150" role="img" aria-label={`${pct(pagas, total)}% das contas do mês pagas`}>
-      <path d="M30 130 A100 100 0 0 1 230 130" fill="none" stroke="#f2d98a" strokeWidth="22" strokeLinecap="round" />
-      {p > 0 && <path d="M30 130 A100 100 0 0 1 230 130" fill="none" stroke="#2f322d" strokeWidth="22" strokeLinecap="round" strokeDasharray={`${p * comp} ${comp}`} />}
-      <text x="130" y="112" textAnchor="middle" className="v">{pct(pagas, total)}%</text>
-      <text x="130" y="134" textAnchor="middle" className="r">das contas pagas</text>
-    </svg>
+    <small className="fx-ca">
+      Conta Azul: {reais(Number(ca.saldo))}{Math.abs(diferenca) >= 0.01 ? ` · diferença ${reais(diferenca)}` : " · igual"}
+      {botao(true, "usar o Conta Azul")}
+    </small>
   );
 }
 
-export default async function PaginaFluxo({ searchParams }: { searchParams: Promise<{ data?: string; salvo?: string }> }) {
+export default async function PaginaFluxo({ searchParams }: { searchParams: Promise<{ data?: string; salvo?: string; aba?: string }> }) {
   const sessao = await exigir("financeiro");
-  const { data: pedida, salvo } = await searchParams;
+  const { data: pedida, salvo, aba } = await searchParams;
   const hoje = hojeSP();
+  const verPrevisao = !!sessao.perfilNome && PERFIS_FLUXO_CAIXA.includes(sessao.perfilNome);
+  const abas = (ativa: "dia" | "previsao") => verPrevisao ? (
+    <nav className="abas fx-abas" aria-label="Abas do fluxo">
+      <Link href="/financeiro/fluxo" className={ativa === "dia" ? "ativa" : undefined}>Dia</Link>
+      <Link href="/financeiro/fluxo?aba=previsao" className={ativa === "previsao" ? "ativa" : undefined}>Previsão</Link>
+    </nav>
+  ) : null;
+  if (aba === "previsao" && verPrevisao) {
+    return (
+      <>
+        <header className="cabecalho"><div><h1>Fluxo financeiro</h1>{abas("previsao")}</div></header>
+        <Previsao hoje={hoje} />
+      </>
+    );
+  }
   let data = pedida && /^\d{4}-\d{2}-\d{2}$/.test(pedida) && pedida <= hoje ? pedida : hoje;
   if (!pedida && semLancamento(data)) data = diaUtil(data, -1); // dia sem lançamento: abre o anterior
   const fimDeSemana = semLancamento(data);
@@ -105,10 +131,15 @@ export default async function PaginaFluxo({ searchParams }: { searchParams: Prom
     supabase.from("fluxo_dias").select("data, vendas, saldos, a_receber").lt("data", data).neq("saldos", "[]").order("data", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("fluxo_dias").select("data, vendas, saldos").gte("data", desde).lte("data", fimCal).order("data"),
     supabase.from("pessoas").select("nome, apelido").eq("e_vendedora", true).is("arquivado_em", null).order("nome"),
-    supabase.from("fluxo_config").select("contas_padrao, formas_padrao").maybeSingle(),
+    supabase.from("fluxo_config").select("contas_padrao, formas_padrao, bancos_conta_azul").maybeSingle(),
     supabase.from("fluxo_meses").select("contas_a_pagar, contas_pagas").eq("mes", mesContasRef).maybeSingle(),
     supabase.from("hera_dias").select("data, loja, faturamento, caixa, vendedoras, atualizado_em").gte("data", mesRef).lte("data", periodo[periodo.length - 1] ?? data),
   ]);
+  // Saldos do Conta Azul (o robô grava de hora em hora). Bancos ligados: no dia de hoje vale o de lá.
+  const { data: caR } = data === hoje ? await supabase.from("contaazul_saldos").select("conta_id, nome, tipo, saldo, atualizado_em") : { data: null };
+  const saldosCA = (caR ?? []) as SaldoCA[];
+  const bancosAuto = ((configR as { bancos_conta_azul?: string[] } | null)?.bancos_conta_azul ?? []);
+  const comCA = (l: LinhaValor[]) => (saldosCA.length && bancosAuto.length ? aplicarContaAzul(l, saldosCA, bancosAuto) : l);
   // Pix parcelado = contas a receber em aberto no Conta Azul (vem sozinho no lançamento de hoje em diante).
   const { data: receberR } = data >= hojeSP() ? await supabase.from("contas_receber").select("em_aberto").gt("em_aberto", 0) : { data: null };
   const pixParcelado = receberR ? Math.round(receberR.reduce((t, r) => t + Number(r.em_aberto), 0) * 100) / 100 : null;
@@ -140,7 +171,7 @@ export default async function PaginaFluxo({ searchParams }: { searchParams: Prom
   const salvoDados: DadosFluxo | null = dia ? {
     data, diasVenda: periodo,
     vendasDia: lerVendas(dia.vendas, periodo.length),
-    saldos: lerLinhas(dia.saldos), aReceber: lerLinhas(dia.a_receber), observacao: dia.observacao ?? "",
+    saldos: comCA(lerLinhas(dia.saldos)), aReceber: lerLinhas(dia.a_receber), observacao: dia.observacao ?? "",
     vendasMes: lerLinhas(mes?.vendas), vendedoras: lerLinhas(mes?.vendedoras),
     contasAPagar: Number(contasMes?.contas_a_pagar ?? 0), contasPagas: Number(contasMes?.contas_pagas ?? 0),
   } : null;
@@ -164,13 +195,13 @@ export default async function PaginaFluxo({ searchParams }: { searchParams: Prom
   const paraJanela: DadosFluxo = salvoDados ? {
     ...salvoDados,
     // Dia só com as vendas do robô: bancos e a receber partem do último dia lançado.
-    saldos: comPadrao(salvoDados.saldos.length ? salvoDados.saldos : zerado(lerLinhas(anterior?.saldos))),
+    saldos: comCA(comPadrao(salvoDados.saldos.length ? salvoDados.saldos : zerado(lerLinhas(anterior?.saldos)))),
     aReceber: comPix(salvoDados.aReceber.length || completo ? salvoDados.aReceber : lerLinhas(anterior?.a_receber)),
     vendasDia: ordemFormas([...salvoDados.vendasDia, ...formas.filter((f) => !salvoDados.vendasDia.some((v) => v.nome === f)).map((nome) => ({ nome, valor: 0, dias: periodo.map(() => 0) }))]),
   } : {
     data, diasVenda: periodo,
     vendasDia: formas.map((nome) => ({ nome, valor: 0, dias: periodo.map(() => 0) })),
-    saldos: comPadrao(zerado(lerLinhas(anterior?.saldos))),
+    saldos: comCA(comPadrao(zerado(lerLinhas(anterior?.saldos)))),
     aReceber: comPix(lerLinhas(anterior?.a_receber)),
     observacao: "",
     vendasMes: lerLinhas(mes?.vendas),
@@ -229,6 +260,7 @@ export default async function PaginaFluxo({ searchParams }: { searchParams: Prom
       <header className="cabecalho">
         <div>
           <h1>Fluxo financeiro</h1>
+          {abas("dia")}
           <div className="fx-navegador">
             <Link className="fx-seta" href={`/financeiro/fluxo?data=${anteriorUtil}`} aria-label="Dia anterior"><Icone nome="esquerda" /></Link>
             <span className="dia">{dataPorExtenso(data)}</span>
@@ -265,7 +297,7 @@ export default async function PaginaFluxo({ searchParams }: { searchParams: Prom
         </section>
       ) : (
         <>
-          <section className="kpis fx-kpis" aria-label="Resumo">
+          <section className="kpis fx-kpis" aria-label="Resumo" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
             <div className="kpi destaque">
               <div className="kpi-topo"><span>Vendas no mês</span><span className="seta"><Icone nome="diagonal" tamanho={16} /></span></div>
               <p className="kpi-valor"><Valor v={t.vendasMes} /></p>
@@ -284,11 +316,6 @@ export default async function PaginaFluxo({ searchParams }: { searchParams: Prom
               <p className="kpi-nota">{!completo ? "falta lançar os bancos" : saldoAnterior === null ? "somando todas as contas" : (
                 <><span className={t.saldo >= saldoAnterior ? "sobe" : "desce"}>{t.saldo >= saldoAnterior ? "▲" : "▼"} {reais(Math.abs(t.saldo - saldoAnterior))}</span> desde o último lançamento</>
               )}</p>
-            </div>
-            <div className="kpi">
-              <div className="kpi-topo"><span>Saldo após as contas</span><span className="seta"><Icone nome="cifrao" tamanho={16} /></span></div>
-              <p className="kpi-valor">{completo ? <Valor v={t.sobra} /> : "—"}</p>
-              <p className="kpi-nota">{completo ? "saldo em conta − contas a pagar" : "sai quando os bancos forem lançados"}</p>
             </div>
           </section>
 
@@ -316,7 +343,7 @@ export default async function PaginaFluxo({ searchParams }: { searchParams: Prom
               atualizado={sincTexto}
             />
 
-            <section className="painel c4">
+            <section className="painel c6">
               <div className="painel-topo">
                 <div><h2>Saldo nos bancos</h2><p>Saldo de cada conta</p></div>
                 {podeLancar && <Editar href={lancar("b-bancos")} rotulo="Editar saldos" />}
@@ -326,7 +353,7 @@ export default async function PaginaFluxo({ searchParams }: { searchParams: Prom
                   const cor = corBanco(l.nome);
                   return (
                     <li key={l.nome}>
-                      <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}><span className="marcador banco" style={{ background: cor.fundo, color: cor.texto }}>{iniciais(l.nome)}</span><b style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{l.nome}</b></span>
+                      <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}><span className="marcador banco" style={{ background: cor.fundo, color: cor.texto }}>{iniciais(l.nome)}</span><span style={{ minWidth: 0 }}><b style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{l.nome}</b><InfoContaAzul banco={l.nome} valor={l.valor} saldos={saldosCA} ligados={bancosAuto} pode={podeLancar} /></span></span>
                       <span className="fx-valor">{reais(l.valor)}</span>
                     </li>
                   );
@@ -336,19 +363,8 @@ export default async function PaginaFluxo({ searchParams }: { searchParams: Prom
               <div className="fx-rodape"><span>Total</span><span>{reais(t.saldo)}</span></div>
             </section>
 
-            <section className="painel c4">
-              <div className="painel-topo">
-                <div><h2>Contas do mês</h2><p><span>{mesPorExtenso(mesContasRef).charAt(0).toUpperCase() + mesPorExtenso(mesContasRef).slice(1)}</span> · <Link href="/financeiro/contas">vem do Conta Azul</Link></p></div>
-                {podeLancar && <Editar href={lancar("b-contas-mes")} rotulo="Editar contas do mês" />}
-              </div>
-              <div className="fx-medidor"><Medidor pagas={t.contasPagas} aPagar={t.contasAPagar} /></div>
-              <div className="fx-duas">
-                <div><span><i style={{ background: "var(--verde-900)" }} />Pagas</span><b>{reais(t.contasPagas)}</b></div>
-                <div><span><i style={{ background: "#f2d98a" }} />A pagar</span><b>{reais(t.contasAPagar)}</b></div>
-              </div>
-            </section>
 
-            <section className="painel c4">
+            <section className="painel c6">
               <div className="painel-topo">
                 <div><h2>A receber</h2><p>Valores que ainda vão entrar</p></div>
                 {podeLancar && <Editar href={lancar("b-receber")} rotulo="Editar a receber" />}

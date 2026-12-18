@@ -149,12 +149,12 @@ async function buscarPeriodo(tipo: Tipo, de: string, ate: string, filtros: Recor
   return [...todas.values()];
 }
 
-type Conta = { id: string; nome: string };
+type Conta = { id: string; nome: string; tipo?: string; ativo?: boolean };
 async function contasFinanceiras(): Promise<Conta[]> {
   const lista: Conta[] = [];
   for (let pagina = 1; pagina <= 20; pagina++) {
-    const p = await api<{ itens?: { id: string; nome: string }[] }>("/v1/conta-financeira", { pagina, tamanho_pagina: 100 });
-    lista.push(...(p.itens ?? []).map((c) => ({ id: c.id, nome: c.nome })));
+    const p = await api<{ itens?: { id: string; nome: string; tipo?: string; ativo?: boolean }[] }>("/v1/conta-financeira", { pagina, tamanho_pagina: 100 });
+    lista.push(...(p.itens ?? []).map((c) => ({ id: c.id, nome: c.nome, tipo: c.tipo, ativo: c.ativo })));
     if ((p.itens ?? []).length < 100) break;
   }
   return lista;
@@ -256,9 +256,20 @@ async function sincronizar(origem: string) {
   const { error } = await sb.rpc("contaazul_gravar", { p_de: de, p_ate: ate, p_pagar: linhasP, p_receber: linhasR, p_pago_ate: hoje });
   if (error) throw new Error(`Gravar: ${error.message}`);
 
+  // Saldo atual de cada conta ativa (cartões de crédito ficam de fora: a fatura já está nas contas a pagar).
+  let saldos = 0;
+  for (const c of contas.filter((c) => c.ativo !== false && c.tipo !== "CARTAO_CREDITO")) {
+    try {
+      const s = await api<{ saldo_atual?: number }>(`/v1/conta-financeira/${c.id}/saldo-atual`);
+      if (typeof s.saldo_atual !== "number") continue;
+      await sb.from("contaazul_saldos").upsert({ conta_id: c.id, nome: c.nome, tipo: c.tipo ?? null, saldo: r2(s.saldo_atual), atualizado_em: new Date().toISOString() });
+      saldos++;
+    } catch (e) { erros.push(`saldo ${c.nome}: ${e instanceof Error ? e.message : e}`); }
+  }
+
   const aberto = (l: { em_aberto: number }[]) => r2(l.reduce((t, x) => t + x.em_aberto, 0));
   return {
-    pagar: linhasP.length, receber: linhasR.length, contas_financeiras: contas.length,
+    pagar: linhasP.length, receber: linhasR.length, contas_financeiras: contas.length, saldos,
     pagar_em_aberto: aberto(linhasP), receber_em_aberto: aberto(linhasR),
     avisos: erros.slice(0, 5),
     sem_data_pagamento: linhasP.filter((l) => l.valor_pago > 0 && !l.pago_em).length + linhasR.filter((l) => l.valor_pago > 0 && !l.pago_em).length,

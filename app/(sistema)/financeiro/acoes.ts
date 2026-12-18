@@ -6,6 +6,7 @@ import { supabaseServidor } from "@/lib/supabase/server";
 import { diasDeVenda, inicioDoMes } from "@/lib/fluxo";
 import type { EstadoAcao } from "@/components/form-acao";
 import { lerValor } from "@/lib/formatos";
+import { aplicarContaAzul, type SaldoCA } from "@/lib/fluxo-caixa";
 
 const valor = z.number().finite().min(-1e9).max(1e9);
 const Linha = z.object({ nome: z.string().trim().min(1, "Toda linha precisa de um nome.").max(80), valor });
@@ -48,9 +49,19 @@ export async function salvarFluxo(_: EstadoAcao, dados: FormData): Promise<Estad
   const mesContas = inicioDoMes(f.data);
   const contas = { contas_a_pagar: f.contasAPagar, contas_pagas: f.contasPagas };
   const supabase = await supabaseServidor();
+  // Bancos ligados ao Conta Azul: no lançamento de hoje vale o saldo de lá, não o digitado.
+  let saldos = f.saldos;
+  if (f.data === hojeSP()) {
+    const [{ data: cfg }, { data: ca }] = await Promise.all([
+      supabase.from("fluxo_config").select("bancos_conta_azul").maybeSingle(),
+      supabase.from("contaazul_saldos").select("conta_id, nome, tipo, saldo, atualizado_em"),
+    ]);
+    const auto = ((cfg as { bancos_conta_azul?: string[] } | null)?.bancos_conta_azul ?? []);
+    if (auto.length) saldos = aplicarContaAzul(f.saldos, (ca ?? []) as SaldoCA[], auto);
+  }
   const [dia, mes, mesC] = await Promise.all([
     supabase.from("fluxo_dias").upsert({
-      data: f.data, vendas, saldos: f.saldos, a_receber: f.aReceber, observacao: f.observacao.trim() || null,
+      data: f.data, vendas, saldos, a_receber: f.aReceber, observacao: f.observacao.trim() || null,
     }).select("data"),
     supabase.from("fluxo_meses").upsert({
       mes: mesVendas, vendas: f.vendasMes, vendedoras: f.vendedoras, ...(mesVendas === mesContas ? contas : {}),
@@ -97,4 +108,16 @@ export async function usarFixasNaPrecificacao(dados: FormData) {
   await supabase.from("config_precificacao").update({ despesas_fixas: Math.round(p * 100) / 100 }).eq("id", 1);
   revalidatePath("/financeiro/resultados");
   revalidatePath("/produto/precificacao");
+}
+
+/** Liga ou desliga um banco do Fluxo ao saldo do Conta Azul. */
+export async function usarContaAzul(dados: FormData) {
+  const banco = String(dados.get("banco") ?? "").trim().slice(0, 80);
+  const ligar = dados.get("ligar") === "1";
+  if (!banco) return;
+  const supabase = await supabaseServidor();
+  const { data: cfg } = await supabase.from("fluxo_config").select("bancos_conta_azul").maybeSingle();
+  const atuais = ((cfg as { bancos_conta_azul?: string[] } | null)?.bancos_conta_azul ?? []).filter((b) => b !== banco);
+  await supabase.from("fluxo_config").update({ bancos_conta_azul: ligar ? [...atuais, banco] : atuais }).eq("unico", true);
+  revalidatePath("/financeiro/fluxo");
 }
