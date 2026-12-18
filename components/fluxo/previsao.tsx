@@ -24,8 +24,35 @@ function Grafico({ linhas }: { linhas: DiaCaixa[] }) {
   const faixa = max - min || 1;
   const L = 1000, A = 220, larg = L / linhas.length;
   const y = (v: number) => ((max - v) / faixa) * A;
+  // Celular: uma linha só, com o menor e o maior saldo marcados.
+  const n = linhas.length, H = 120;
+  const yl = (v: number) => 8 + ((max - v) / faixa) * (H - 16);
+  const xl = (i: number) => (n > 1 ? (i / (n - 1)) * L : L / 2);
+  const pontos = linhas.map((l, i) => `${xl(i).toFixed(1)},${yl(l.saldoTotal).toFixed(1)}`);
+  const iMin = valores.indexOf(Math.min(...valores)), iMax = valores.indexOf(Math.max(...valores));
+  const ponto = (i: number, cor: string) => (
+    <i className="pv-ponto" style={{ left: `${(xl(i) / L) * 100}%`, top: `${(yl(valores[i]) / H) * 100}%`, background: cor }} />
+  );
+  const corMin = valores[iMin] < 0 ? "var(--erro)" : valores[iMin] < MINIMO ? "#d9a400" : "var(--marca)";
   return (
-    <div className="fc-grafico" style={{ padding: "0 22px 18px" }}>
+    <>
+    <div className="pv-curva" style={{ padding: "0 18px 16px" }}>
+      <div style={{ position: "relative" }}>
+        <svg viewBox={`0 0 ${L} ${H}`} preserveAspectRatio="none" role="img" aria-label="Saldo previsto, dia a dia" style={{ display: "block", width: "100%", height: H }}>
+          <path d={`M0,${yl(0).toFixed(1)} L${pontos.join(" L")} L${L},${yl(0).toFixed(1)} Z`} fill="var(--marca)" opacity=".16" />
+          {min < 0 && <line x1="0" x2={L} y1={yl(0)} y2={yl(0)} className="fc-linha-zero" />}
+          <path d={`M${pontos.join(" L")}`} fill="none" stroke="var(--verde-600)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+        </svg>
+        {ponto(iMin, corMin)}
+        {iMax !== iMin && ponto(iMax, "var(--verde-600)")}
+      </div>
+      <div className="pv-curva-eixo"><span>{ddmm(linhas[0].data)}</span><span>{ddmm(linhas[n - 1].data)}</span></div>
+      <div className="pv-curva-legenda">
+        <span style={{ color: corMin }}>● menor: {ddmm(linhas[iMin].data)} · {reais(valores[iMin])}</span>
+        <span>● maior: {ddmm(linhas[iMax].data)}</span>
+      </div>
+    </div>
+    <div className="fc-grafico pv-barras" style={{ padding: "0 22px 18px" }}>
       <svg viewBox={`0 0 ${L} ${A}`} preserveAspectRatio="none" role="img" aria-label="Saldo previsto, dia a dia" style={{ height: 220 }}>
         {linhas.map((l, i) => {
           const v = l.saldoTotal, topo = Math.min(y(v), y(0)), alt = Math.max(1.5, Math.abs(y(v) - y(0)));
@@ -35,6 +62,7 @@ function Grafico({ linhas }: { linhas: DiaCaixa[] }) {
       </svg>
       <div className="fc-eixo">{linhas.map((l, i) => <span key={l.data}>{i % 3 === 0 ? ddmm(l.data) : ""}</span>)}</div>
     </div>
+    </>
   );
 }
 
@@ -154,7 +182,7 @@ export async function Previsao({ hoje }: { hoje: string }) {
       <section className="painel" style={{ marginBottom: 16 }}>
         <div className="painel-topo">
           <div><h2>Saldo previsto dia a dia</h2><p>Com as vendas previstas. Acima da linha sobra, abaixo falta.</p></div>
-          <div className="legenda"><span><i style={{ background: "var(--marca)" }} />Folgado</span><span><i style={{ background: "#f2d98a" }} />Apertado</span><span><i style={{ background: "var(--erro)" }} />Negativo</span></div>
+          <div className="legenda pv-barras"><span><i style={{ background: "var(--marca)" }} />Folgado</span><span><i style={{ background: "#f2d98a" }} />Apertado</span><span><i style={{ background: "var(--erro)" }} />Negativo</span></div>
         </div>
         <Grafico linhas={r.linhas} />
       </section>

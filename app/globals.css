@@ -3461,3 +3461,11 @@ a.vv-dia { text-decoration: none; color: inherit; }
   .pv-contas li { grid-template-columns: 40px minmax(0, 1fr) auto; }
   .pv-contas li > :nth-child(3) { display: none; }
 }
+.pv-curva { display: none; }
+.pv-ponto { position: absolute; width: 10px; height: 10px; border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px var(--superficie, #fff); }
+.pv-curva-eixo { display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; color: var(--suave); }
+.pv-curva-legenda { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-top: 10px; font-size: 12.5px; font-weight: 600; color: var(--suave); }
+@media (max-width: 700px) {
+  .pv-curva { display: block; }
+  .pv-barras { display: none; }
+}
