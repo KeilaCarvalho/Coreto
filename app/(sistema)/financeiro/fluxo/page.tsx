@@ -250,6 +250,8 @@ export default async function PaginaFluxo({ searchParams }: { searchParams: Prom
   const anteriorUtil = diaUtil(data, -1);
   const seguinteUtil = diaUtil(data, 1);
   const podeLancar = sessao.pode("financeiro", dia ? "editar" : "criar") && !fimDeSemana;
+  // A comparação com o Conta Azul é conferência de quem lança; a diretoria vê só o saldo digitado.
+  const veContaAzul = sessao.pode("financeiro", "editar");
   const base = `/financeiro/fluxo?data=${data}`;
   const lancar = (secao = "1") => `${base}&lancar=${secao}`;
   const t = salvoDados ? totaisFluxo(salvoDados) : null;
@@ -353,7 +355,7 @@ export default async function PaginaFluxo({ searchParams }: { searchParams: Prom
                   const cor = corBanco(l.nome);
                   return (
                     <li key={l.nome}>
-                      <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}><span className="marcador banco" style={{ background: cor.fundo, color: cor.texto }}>{iniciais(l.nome)}</span><span style={{ minWidth: 0 }}><b style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{l.nome}</b><InfoContaAzul banco={l.nome} valor={l.valor} saldos={saldosCA} ligados={bancosAuto} pode={podeLancar} /></span></span>
+                      <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}><span className="marcador banco" style={{ background: cor.fundo, color: cor.texto }}>{iniciais(l.nome)}</span><span style={{ minWidth: 0 }}><b style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{l.nome}</b>{veContaAzul && <InfoContaAzul banco={l.nome} valor={l.valor} saldos={saldosCA} ligados={bancosAuto} pode={podeLancar} />}</span></span>
                       <span className="fx-valor">{reais(l.valor)}</span>
                     </li>
                   );
