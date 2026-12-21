@@ -6,8 +6,8 @@ import type { NomeIcone } from "@/components/icone";
 export type ItemMenu = { rotulo: string; href: string; modulo: Modulo; acao?: Acao; icone: NomeIcone; fase?: string; perfis?: string[] };
 export type GrupoMenu = { rotulo: string; itens: ItemMenu[] };
 
-/** Aba Previsão do Fluxo ainda em ajuste: por enquanto só o perfil Administração vê. */
-export const PERFIS_FLUXO_CAIXA = ["Administração"];
+/** Aba Previsão do Fluxo: Administração e Diretoria. */
+export const PERFIS_FLUXO_CAIXA = ["Administração", "Diretoria"];
 
 /**
  * Menu do sistema, na ordem do roteiro.
