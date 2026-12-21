@@ -249,6 +249,25 @@ Deno.serve(async (req) => {
     await atualizarFluxo(meses.filter((m) => m === mesAtual || m === mesAnterior), hoje);
     await atualizarFluxoDias(dias.filter((d) => d >= somarDias(hoje, -3)));
 
+    // Uma vez por dia: puxa de novo as duas últimas semanas. Venda alterada no Hera depois do dia
+    // (cliente trocada, venda cancelada) só aparece assim; o banco refaz as compras dos dias que mudaram.
+    let reprocesso: unknown = null;
+    if (!corpo.desde) {
+      const { data: rp } = await sb.from("hera_sessao").select("reprocesso_em").eq("id", 1).maybeSingle();
+      if (!rp?.reprocesso_em || rp.reprocesso_em < hoje) {
+        try {
+          const antigos: string[] = [];
+          for (let d = somarDias(hoje, -15); d < desde; d = somarDias(d, 1)) antigos.push(d);
+          const linhas = [];
+          for (const loja of lojas) for (const d of antigos) linhas.push(await puxarDia(loja, d));
+          const { error } = await sb.from("hera_dias").upsert(linhas);
+          if (error) throw new Error(error.message);
+          await sb.from("hera_sessao").update({ reprocesso_em: hoje }).eq("id", 1);
+          reprocesso = { dias: antigos.length };
+        } catch (e) { reprocesso = { erro: e instanceof Error ? e.message : String(e) }; }
+      }
+    }
+
     // Clientes: uma vez por dia (ou quando pedido).
     let clientes: unknown = null;
     const { data: ses } = await sb.from("hera_sessao").select("clientes_em").eq("id", 1).maybeSingle();
@@ -270,7 +289,7 @@ Deno.serve(async (req) => {
       if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(chamada);
     }
 
-    const resumo = { lojas, dias: dias.length, meses: meses.length, clientes, hoje: linhasDia.filter((l) => l.data === hoje).map((l) => ({ loja: l.loja, faturamento: l.faturamento })) };
+    const resumo = { lojas, dias: dias.length, meses: meses.length, clientes, reprocesso, hoje: linhasDia.filter((l) => l.data === hoje).map((l) => ({ loja: l.loja, faturamento: l.faturamento })) };
     await fechar(true, null, resumo);
     return Response.json({ ok: true, ...resumo });
   } catch (e) {

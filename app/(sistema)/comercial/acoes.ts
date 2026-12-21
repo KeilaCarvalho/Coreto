@@ -100,14 +100,25 @@ export async function importarClientes(_: EstadoAcao, dados: FormData): Promise<
   if (!Array.isArray(linhas) || !linhas.length) return { erro: "O relatório não tem linhas para importar." };
   if (linhas.length > 20000) return { erro: "Arquivo grande demais: divida em partes de até 20 mil linhas." };
   const supabase = await supabaseServidor();
-  const { data: resultado, error } = await supabase.rpc("importar_clientes", {
-    p_tipo: tipo, p_linhas: linhas, p_arquivo: texto(dados, "arquivo"), p_mes: texto(dados, "mes") || null,
-  });
-  if (error) return { erro: mensagemBanco(error.message) };
-  const r = resultado as { importados: number; ignorados: number };
+  // Vendas: um mês por vez (o fechamento do ano inteiro tem milhares de linhas e cada mês é conferido por inteiro).
+  const partes: unknown[][] = [];
+  if (tipo === "vendas_vendedora") {
+    const porMes = new Map<string, unknown[]>();
+    for (const l of linhas as { data?: string }[]) { const k = String(l?.data ?? "").slice(0, 7); porMes.set(k, [...(porMes.get(k) ?? []), l]); }
+    partes.push(...[...porMes.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, v]) => v));
+  } else partes.push(linhas);
+  const r = { importados: 0, ignorados: 0, removidas: 0 };
+  for (const parte of partes) {
+    const { data: resultado, error } = await supabase.rpc("importar_clientes", {
+      p_tipo: tipo, p_linhas: parte, p_arquivo: texto(dados, "arquivo"), p_mes: texto(dados, "mes") || null,
+    });
+    if (error) return { erro: `${r.importados ? `${r.importados} linhas já entraram; ` : ""}${mensagemBanco(error.message)}` };
+    const x = resultado as { importados: number; ignorados: number; removidas?: number };
+    r.importados += x.importados; r.ignorados += x.ignorados; r.removidas += x.removidas ?? 0;
+  }
   atualizar();
   revalidatePath("/comercial/relatorios");
-  return { ok: `${r.importados} ${r.importados === 1 ? "linha importada" : "linhas importadas"}${r.ignorados ? `, ${r.ignorados} ignoradas (sem nome, código ou data)` : ""}.` };
+  return { ok: `${r.importados} ${r.importados === 1 ? "linha importada" : "linhas importadas"}${r.ignorados ? `, ${r.ignorados} ignoradas (sem nome, código ou data)` : ""}${r.removidas ? `. ${r.removidas} ${r.removidas === 1 ? "venda saiu" : "vendas saíram"} porque não estão mais no Hera (canceladas ou trocadas)` : ""}.` };
 }
 
 export async function desfazerImportacao(dados: FormData) {
