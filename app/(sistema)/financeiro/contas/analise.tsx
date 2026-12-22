@@ -56,10 +56,10 @@ export function AnaliseContas({ contas, mes, hoje }: { contas: ContaPagar[]; mes
       </div>
 
       <div className="kpis fx-kpis fx-fechamento">
-        <Kpi destaque titulo="Total do mês" valor={reais(soma(doMes))} nota={`${doMes.length} contas · pagas + a pagar`} />
-        <Kpi titulo="Já saiu (pago)" valor={reais(soma(doMes, "valor_pago"))} nota={`${doMes.filter((c) => Number(c.em_aberto) === 0).length} contas quitadas`} />
-        <Kpi titulo="Ainda a pagar" valor={reais(soma(doMes, "em_aberto"))} nota={`${doMes.filter((c) => Number(c.em_aberto) > 0).length} contas`} />
-        <Kpi titulo="Meses seguintes" valor={reais(soma(futuro, "em_aberto"))} nota={`${futuro.length} contas já lançadas`} />
+        <Kpi destaque titulo="Total do mês" info="Todas as contas com vencimento neste mês no Conta Azul: as pagas mais as que faltam pagar." valor={reais(soma(doMes))} nota={`${doMes.length} contas · pagas + a pagar`} />
+        <Kpi titulo="Já saiu (pago)" info="Parte das contas do mês que já foi paga, pelo Conta Azul." valor={reais(soma(doMes, "valor_pago"))} nota={`${doMes.filter((c) => Number(c.em_aberto) === 0).length} contas quitadas`} />
+        <Kpi titulo="Ainda a pagar" info="Parte das contas do mês que continua em aberto no Conta Azul." valor={reais(soma(doMes, "em_aberto"))} nota={`${doMes.filter((c) => Number(c.em_aberto) > 0).length} contas`} />
+        <Kpi titulo="Meses seguintes" info="Contas já lançadas no Conta Azul com vencimento depois deste mês." valor={reais(soma(futuro, "em_aberto"))} nota={`${futuro.length} contas já lançadas`} />
       </div>
 
       <div className="painel-inicio">

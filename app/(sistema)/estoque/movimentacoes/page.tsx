@@ -37,7 +37,7 @@ export default async function Movimentacoes({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <Cabecalho titulo="Movimentações" descricao="O livro de estoque: toda entrada e saída de peça, com quem registrou. Nada é apagado; um erro se corrige com estorno." />
+      <Cabecalho titulo="Estoque" abas={[{ rotulo: "Saldos", href: "/estoque/saldos" }, { rotulo: "Movimentações", href: "/estoque/movimentacoes", ativa: true }]} descricao="O livro de estoque: toda entrada e saída de peça, com quem registrou. Nada é apagado; um erro se corrige com estorno." />
       <div className={podeLancar ? "grade-lateral" : undefined}>
         <section className="painel">
           <div className="painel-topo">

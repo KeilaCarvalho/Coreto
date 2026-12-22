@@ -50,10 +50,10 @@ export default async function ContasReceber({ searchParams }: { searchParams: Pr
   return (
     <>
       <Cabecalho
-        titulo="Contas a receber"
+        titulo="Contas"
+        abas={[{ rotulo: "A pagar", href: "/financeiro/contas" }, { rotulo: "A receber", href: "/financeiro/receber", ativa: true }]}
         descricao="O que está para entrar e o que já entrou, direto do Conta Azul."
         trilha={[{ rotulo: "Financeiro", href: "/financeiro/fluxo" }]}
-        acoes={<Link className="botao leve" href="/financeiro/contas"><Icone nome="banco" />Contas a pagar</Link>}
       />
       <Suspense><AvisoDaUrl /></Suspense>
       <FaixaContaAzul conectado={ca.conectado} quando={ca.quando} erro={ca.erro} podeConectar={sessao.pode("financeiro", "criar")} />
@@ -63,10 +63,10 @@ export default async function ContasReceber({ searchParams }: { searchParams: Pr
       ) : (
         <>
           <div className="kpis fx-kpis fx-fechamento">
-            <Kpi destaque titulo="Em aberto (tudo)" valor={reais(soma(abertas))} nota={`${abertas.length} ${abertas.length === 1 ? "conta" : "contas"}`} />
-            <Kpi titulo="Atrasado" valor={reais(soma(atrasadas))} nota={`${atrasadas.length} vencida${atrasadas.length === 1 ? "" : "s"}`} chip={atrasadas.length ? "Cobrar " : undefined} />
-            <Kpi titulo={`A receber em ${NOMES_MES[mm - 1]}`} valor={reais(soma(doMes))} nota={`${doMes.length} ${doMes.length === 1 ? "conta" : "contas"} em aberto`} />
-            <Kpi titulo={`Recebido em ${NOMES_MES[mm - 1]}`} valor={reais(pagas.reduce((t, c) => t + c.valor_pago, 0))} nota={`${pagas.length} ${pagas.length === 1 ? "recebimento" : "recebimentos"}`} />
+            <Kpi destaque titulo="Em aberto (tudo)" info="Tudo o que está para receber no Conta Azul, de qualquer mês (Pix parcelado e outras contas a receber)." valor={reais(soma(abertas))} nota={`${abertas.length} ${abertas.length === 1 ? "conta" : "contas"}`} />
+            <Kpi titulo="Atrasado" info="Contas a receber que já venceram e continuam em aberto no Conta Azul." valor={reais(soma(atrasadas))} nota={`${atrasadas.length} vencida${atrasadas.length === 1 ? "" : "s"}`} chip={atrasadas.length ? "Cobrar " : undefined} />
+            <Kpi titulo={`A receber em ${NOMES_MES[mm - 1]}`} info="Contas a receber com vencimento neste mês que ainda estão em aberto." valor={reais(soma(doMes))} nota={`${doMes.length} ${doMes.length === 1 ? "conta" : "contas"} em aberto`} />
+            <Kpi titulo={`Recebido em ${NOMES_MES[mm - 1]}`} info="Valores que tiveram baixa de recebimento neste mês no Conta Azul." valor={reais(pagas.reduce((t, c) => t + c.valor_pago, 0))} nota={`${pagas.length} ${pagas.length === 1 ? "recebimento" : "recebimentos"}`} />
           </div>
 
           <div className="cp-mes">

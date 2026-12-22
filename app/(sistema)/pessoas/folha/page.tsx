@@ -116,6 +116,7 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
     <>
       <Cabecalho
         titulo={`Folha de ${nomeMes(mes)}`}
+        abas={[{ rotulo: "Folha e comissões", href: "/pessoas/folha", ativa: true }, { rotulo: "Retiradas", href: "/pessoas/retiradas" }]}
         descricao={`Comissões de ${nomeMes(mes)} e o vale-transporte com ajuda de custo do período seguinte. As vendas de cada vendedora vêm do HeraDash e atualizam de hora em hora até o mês fechar.`}
         acoes={folha && <>
           <BotaoPdfFolha folha={folha} linhas={linhas} />
@@ -150,10 +151,10 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
           {semComissao.length > 0 && <p className="aviso alerta"><Icone nome="alerta" />Na Equipe do fluxo, sem comissão na folha: {semComissao.map((e) => `${e.nome} (${reais(e.valor)})`).join(", ")}.</p>}
 
           <div className="kpis fx-kpis fx-fechamento">
-            <Kpi destaque titulo="Total da folha" valor={<Valor v={soma((l) => l.total)} />} nota={`${linhas.length} pessoas`} />
-            <Kpi titulo="Comissões" valor={<Valor v={soma((l) => l.somaComissao)} />} nota={`sobre ${reais(soma((l) => (l.vendedora ? l.realizado : 0)))} vendidos`} />
-            <Kpi titulo="VT e ajuda de custo" valor={<Valor v={soma((l) => l.somaVt)} />} nota={`${dataBR(folha.vt_inicio).slice(0, 5)} a ${dataBR(folha.vt_fim).slice(0, 5)}`} />
-            <Kpi titulo="Vendas da equipe" valor={<Valor v={totalEquipeFluxo} />} nota="na Equipe do fluxo" />
+            <Kpi destaque titulo="Total da folha" info="Soma das comissões com o vale-transporte e a ajuda de custo de todas as pessoas no mês. O salário fixo não entra nessa conta." valor={<Valor v={soma((l) => l.total)} />} nota={`${linhas.length} pessoas`} />
+            <Kpi titulo="Comissões" info="Comissão de cada vendedora sobre o que ela vendeu no mês, pelas regras cadastradas." valor={<Valor v={soma((l) => l.somaComissao)} />} nota={`sobre ${reais(soma((l) => (l.vendedora ? l.realizado : 0)))} vendidos`} />
+            <Kpi titulo="VT e ajuda de custo" info="Vale-transporte e ajuda de custo do período, contando os dias úteis e feriados." valor={<Valor v={soma((l) => l.somaVt)} />} nota={`${dataBR(folha.vt_inicio).slice(0, 5)} a ${dataBR(folha.vt_fim).slice(0, 5)}`} />
+            <Kpi titulo="Vendas da equipe" info="Total vendido pela equipe no mês, pelo quadro Equipe do Fluxo." valor={<Valor v={totalEquipeFluxo} />} nota="na Equipe do fluxo" />
           </div>
 
           <section className="painel" style={{ marginBottom: 16 }}>

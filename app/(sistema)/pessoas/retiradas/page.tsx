@@ -65,6 +65,7 @@ export default async function Retiradas({ searchParams }: { searchParams: Promis
     <>
       <Cabecalho
         titulo="Retiradas"
+        abas={[{ rotulo: "Folha e comissões", href: "/pessoas/folha" }, { rotulo: "Retiradas", href: "/pessoas/retiradas", ativa: true }]}
         descricao="Peças que a equipe leva da loja: desconto, prêmios abatidos e parcelas no dia 7. Na folha de cada mês você escolhe se desconta a parcela."
         acoes={<>
           <Link className="botao leve" href="/pessoas/folha"><Icone nome="folha" />Folha</Link>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Info } from "@/components/info";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { Vazio } from "@/components/cabecalho";
 import { Icone } from "@/components/icone";
@@ -158,22 +159,22 @@ export async function Previsao({ hoje }: { hoje: string }) {
 
       <section className="kpis fx-kpis" aria-label="Resumo da previsão">
         <div className="kpi destaque">
-          <div className="kpi-topo"><span>{primeiroNeg ? "Fica negativo em" : "Menor saldo previsto"}</span><span className="seta"><Icone nome="alerta" tamanho={16} /></span></div>
+          <div className="kpi-topo"><span>{primeiroNeg ? "Fica negativo em" : "Menor saldo previsto"}<Info texto="Primeiro dia em que o saldo previsto (saldo de hoje + o que entra − o que sai, dia a dia) fica abaixo de zero." /></span><span className="seta"><Icone nome="alerta" tamanho={16} /></span></div>
           <p className="kpi-valor">{primeiroNeg ? ddmm(primeiroNeg.data) : reais(r.menor.valor)}</p>
           <p className="kpi-nota">{primeiroNeg ? `${nomeDoDia(primeiroNeg.data)} · ${reais(primeiroNeg.saldoTotal)} no fim do dia` : `em ${ddmm(r.menor.data)}`}</p>
         </div>
         <div className="kpi">
-          <div className="kpi-topo"><span>Falta pagar no mês</span><span className="seta"><Icone nome="cifrao" tamanho={16} /></span></div>
+          <div className="kpi-topo"><span>Falta pagar no mês<Info texto="Contas a pagar do Conta Azul com vencimento neste mês que ainda estão em aberto, inclusive as já vencidas." /></span><span className="seta"><Icone nome="cifrao" tamanho={16} /></span></div>
           <p className="kpi-valor">{reais(faltaMes)}</p>
           <p className="kpi-nota">já pago no mês: {reais(pagoMes)}</p>
         </div>
         <div className="kpi">
-          <div className="kpi-topo"><span>Saldo em {ddmm(r.fim)}</span><span className="seta"><Icone nome="calendario" tamanho={16} /></span></div>
+          <div className="kpi-topo"><span>Saldo em {ddmm(r.fim)}<Info texto="Saldo de hoje + tudo o que entra (a receber do Conta Azul + vendas previstas) − todas as contas a pagar até essa data." /></span><span className="seta"><Icone nome="calendario" tamanho={16} /></span></div>
           <p className={`kpi-valor ${r.totais.saldoFinal < 0 ? "fc-negativo" : ""}`}>{reais(r.totais.saldoFinal)}</p>
           <p className="kpi-nota">se nada mudar até lá</p>
         </div>
         <div className="kpi">
-          <div className="kpi-topo"><span>Vendas previstas</span><span className="seta"><Icone nome="diagonal" tamanho={16} /></span></div>
+          <div className="kpi-topo"><span>Vendas previstas<Info texto="Estimativa, não venda real: média do que a loja vendeu em cada dia da semana nas últimas 5 semanas. Domingo e feriado ficam sem venda." /></span><span className="seta"><Icone nome="diagonal" tamanho={16} /></span></div>
           <p className="kpi-valor">{temMedia ? reais(mediaSemana) : "—"}</p>
           <p className="kpi-nota">por semana, média das últimas 5</p>
         </div>
@@ -191,12 +192,12 @@ export async function Previsao({ hoje }: { hoje: string }) {
         <section className="painel c8">
           <div className="painel-topo"><div><h2>Semana a semana</h2><p>Toque na semana para ver as contas</p></div></div>
           <div className="pv-semanas">
-            <div className="pv-linha pv-cab"><span>Semana</span><span>Entra</span><span>Sai</span><span>Fica no banco</span></div>
+            <div className="pv-linha pv-cab"><span>Semana</span><span>Entra <Info texto="A receber do Conta Azul (real) + vendas previstas (estimativa pela média das últimas 5 semanas). A parte prevista aparece embaixo, em cinza." /></span><span>Sai <Info texto="Contas a pagar do Conta Azul que vencem na semana. As já vencidas ficam fora e aparecem em Atrasado." /></span><span>Fica no banco <Info texto="Saldo do fim da semana anterior (na 1ª semana, o saldo lançado hoje) + entra − sai. É quanto sobraria nos bancos no domingo." /></span></div>
             {semanas.map((s, i) => (
               <details key={s.inicio} open={i === 0 && s.movimentos.length > 0 && s.movimentos.length <= 12}>
                 <summary className="pv-linha">
                   <span><b>{ddmm(s.inicio)}{s.fim !== s.inicio ? ` a ${ddmm(s.fim)}` : ""}</b> <span className="mini">{nomeSemana(s)}</span></span>
-                  <span style={{ color: "var(--verde-600)" }}>+ {reais(s.entra + s.vendas)}</span>
+                  <span style={{ color: "var(--verde-600)" }}>+ {reais(s.entra + s.vendas)}{s.vendas > 0 && <small className="pv-previsto">{reais(s.vendas)} é venda prevista</small>}</span>
                   <span>− {reais(s.sai)}</span>
                   <span><b className={`pv-selo ${classe(s.saldo, MINIMO)}`}>{reais(s.saldo)}</b></span>
                 </summary>
@@ -211,7 +212,7 @@ export async function Previsao({ hoje }: { hoje: string }) {
 
         <div className="c4 pv-lado">
           <section className="painel">
-            <div className="painel-topo"><div><h2>Cada banco</h2><p>Saldo de hoje menos as contas que saem dele, sem contar as vendas.</p></div></div>
+            <div className="painel-topo"><div><h2>Cada banco<Info texto="Saldo lançado hoje em cada banco − as contas do Conta Azul que saem dele. As vendas não entram aqui porque não dá para saber em qual banco caem." /></h2><p>Saldo de hoje menos as contas que saem dele, sem contar as vendas.</p></div></div>
             <ul className="pv-bancos">
               {r.alertas.filter((a) => a.banco !== "Sem conta").map((a) => {
                 const cor = corBanco(a.banco);

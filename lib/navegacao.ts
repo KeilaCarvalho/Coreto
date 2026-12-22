@@ -25,29 +25,27 @@ export const MENU: GrupoMenu[] = [
     { rotulo: "Ficha da semana", href: "/producao/ficha", modulo: "producao", icone: "ficha" },
   ] },
   { rotulo: "Estoque", itens: [
-    { rotulo: "Saldos", href: "/estoque/saldos", modulo: "estoque", icone: "saldos" },
-    { rotulo: "Movimentações", href: "/estoque/movimentacoes", modulo: "estoque", icone: "movimentos" },
+    { rotulo: "Saldos e movimentações", href: "/estoque/saldos", modulo: "estoque", icone: "saldos" },
   ] },
   { rotulo: "Vendas", itens: [
     { rotulo: "Caixa", href: "/comercial/caixa", modulo: "comercial", icone: "caixa" },
     { rotulo: "Vendas", href: "/comercial/vendas", modulo: "comercial", acao: "aprovar", icone: "quadro" },
     { rotulo: "Vendedoras e metas", href: "/comercial/vendedoras", modulo: "comercial", acao: "aprovar", icone: "clientes" },
-    { rotulo: "Acompanhamento do CRM", href: "/comercial/acompanhamento", modulo: "comercial", acao: "aprovar", icone: "tarefas" },
     { rotulo: "Importar relatórios", href: "/comercial/relatorios", modulo: "relatorios", icone: "arquivo" },
-    { rotulo: "CRM · Clientes", href: "/comercial/clientes", modulo: "comercial", icone: "clientes" },
+    { rotulo: "CRM", href: "/comercial/clientes", modulo: "comercial", icone: "clientes" },
+  ] },
+  { rotulo: "Marketing", itens: [
     { rotulo: "Peças para fotos", href: "/marketing", modulo: "marketing", icone: "fotos" },
   ] },
   { rotulo: "Financeiro", itens: [
     { rotulo: "Resumo do dia", href: "/financeiro/resumo", modulo: "resumo", icone: "calendario" },
     { rotulo: "Fluxo financeiro", href: "/financeiro/fluxo", modulo: "financeiro", icone: "financeiro" },
-    { rotulo: "Contas a pagar", href: "/financeiro/contas", modulo: "financeiro", icone: "banco" },
-    { rotulo: "Contas a receber", href: "/financeiro/receber", modulo: "financeiro", icone: "entrada" },
+    { rotulo: "Contas", href: "/financeiro/contas", modulo: "financeiro", icone: "banco" },
     { rotulo: "Resultados", href: "/financeiro/resultados", modulo: "financeiro", icone: "diagonal" },
   ] },
   { rotulo: "Gestão", itens: [
     { rotulo: "Equipe", href: "/pessoas/equipe", modulo: "pessoas", icone: "equipe" },
-    { rotulo: "Folha e comissões", href: "/pessoas/folha", modulo: "pessoas", acao: "aprovar", icone: "folha" },
-    { rotulo: "Retiradas", href: "/pessoas/retiradas", modulo: "pessoas", acao: "aprovar", icone: "saldos" },
+    { rotulo: "Folha e retiradas", href: "/pessoas/folha", modulo: "pessoas", acao: "aprovar", icone: "folha" },
   ] },
   { rotulo: "Administrativo", itens: [
     { rotulo: "Painel adm", href: "/adm", modulo: "administrativo", icone: "calendario" },

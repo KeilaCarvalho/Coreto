@@ -1,4 +1,5 @@
 import { VendasEFormas } from "@/components/fluxo/vendas-formas";
+import { Info } from "@/components/info";
 import { corBanco } from "@/lib/bancos";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -301,19 +302,19 @@ export default async function PaginaFluxo({ searchParams }: { searchParams: Prom
         <>
           <section className="kpis fx-kpis" aria-label="Resumo" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
             <div className="kpi destaque">
-              <div className="kpi-topo"><span>Vendas no mês</span><span className="seta"><Icone nome="diagonal" tamanho={16} /></span></div>
+              <div className="kpi-topo"><span>Vendas no mês<Info texto="Soma das vendas do caixa do HeraDash no mês, de todas as formas de pagamento. O robô atualiza de hora em hora." /></span><span className="seta"><Icone nome="diagonal" tamanho={16} /></span></div>
               <p className="kpi-valor"><Valor v={t.vendasMes} /></p>
               <p className="kpi-nota"><b>até {ultimoDiaVenda.slice(8, 10)}/{ultimoDiaVenda.slice(5, 7)}</b>acumulado de {mesPorExtenso(mesRef).split(" ")[0]}</p>
             </div>
             <div className="kpi">
-              <div className="kpi-topo"><span>{rotuloPeriodo(periodo)}</span><span className="seta"><Icone nome="calendario" tamanho={16} /></span></div>
+              <div className="kpi-topo"><span>{rotuloPeriodo(periodo)}<Info texto="Vendas do caixa do HeraDash neste dia, por forma de pagamento. É o valor vendido, não o que caiu no banco." /></span><span className="seta"><Icone nome="calendario" tamanho={16} /></span></div>
               <p className="kpi-valor"><Valor v={t.vendasDia} /></p>
               <p className="kpi-nota">{periodo.length > 1
                 ? vendasPorDia(salvoDados).map((x) => `${ABREV[nomeDoDia(x.dia)]} ${reais(x.valor)}`).join(" · ")
                 : `${nomeDoDia(periodo[0])}, ${periodo[0].slice(8, 10)}/${periodo[0].slice(5, 7)}`}</p>
             </div>
             <div className="kpi">
-              <div className="kpi-topo"><span>Saldo em conta</span><span className="seta"><Icone nome="banco" tamanho={16} /></span></div>
+              <div className="kpi-topo"><span>Saldo em conta<Info texto="Soma dos saldos dos bancos lançados neste dia. Bancos com ✓ Conta Azul vêm do saldo de lá; os outros são o valor digitado." /></span><span className="seta"><Icone nome="banco" tamanho={16} /></span></div>
               <p className="kpi-valor">{completo ? <Valor v={t.saldo} /> : "—"}</p>
               <p className="kpi-nota">{!completo ? "falta lançar os bancos" : saldoAnterior === null ? "somando todas as contas" : (
                 <><span className={t.saldo >= saldoAnterior ? "sobe" : "desce"}>{t.saldo >= saldoAnterior ? "▲" : "▼"} {reais(Math.abs(t.saldo - saldoAnterior))}</span> desde o último lançamento</>

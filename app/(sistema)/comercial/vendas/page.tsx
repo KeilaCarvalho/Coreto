@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Info } from "@/components/info";
 import { exigir } from "@/lib/sessao";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { Cabecalho, Vazio } from "@/components/cabecalho";
@@ -184,22 +185,22 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
 
       <section className="kpis fx-kpis">
         <div className="kpi destaque">
-          <div className="kpi-topo"><span>Vendido no mês</span><span className="seta"><Icone nome="cifrao" tamanho={16} /></span></div>
+          <div className="kpi-topo"><span>Vendido no mês<Info texto="Valor total vendido no mês no caixa do HeraDash, ou nos relatórios importados para meses antigos." /></span><span className="seta"><Icone nome="cifrao" tamanho={16} /></span></div>
           <p className="kpi-valor">{reais(valorMes)}</p>
           <p className="kpi-nota">{variacao != null ? <b>{variacao >= 0 ? "▲" : "▼"} {Math.abs(Math.round(variacao))}%</b> : null}{variacao != null ? `vs ${nomeMes(anterior!.mes)}` : "valor total das vendas"}{varAnoMes != null && <><br /><b>{varAnoMes >= 0 ? "▲" : "▼"} {Math.abs(Math.round(varAnoMes))}%</b> vs {nomeMes(`${anoAnt}-${mes.slice(5, 7)}`)} ({curto(mesmoMesAnt!)})</>}</p>
         </div>
         <div className="kpi">
-          <div className="kpi-topo"><span>Peças vendidas</span><span className="seta"><Icone nome="catalogo" tamanho={16} /></span></div>
+          <div className="kpi-topo"><span>Peças vendidas<Info texto="Quantidade de peças vendidas no mês, pela curva ABC ou pelas vendas por dia." /></span><span className="seta"><Icone nome="catalogo" tamanho={16} /></span></div>
           <p className="kpi-valor">{numero(pecas)}</p>
           <p className="kpi-nota">{doMes?.devolucoes ? `${numero(doMes.devolucoes)} devolvidas` : pecasDaCurva ? "pela curva ABC importada" : pecas ? "no mês" : "importe a curva ABC ou vendas por dia"}</p>
         </div>
         <div className="kpi">
-          <div className="kpi-topo"><span>Vendas</span><span className="seta"><Icone nome="caixa" tamanho={16} /></span></div>
+          <div className="kpi-topo"><span>Vendas<Info texto="Número de vendas (atendimentos com venda) no mês." /></span><span className="seta"><Icone nome="caixa" tamanho={16} /></span></div>
           <p className="kpi-valor">{numero(qtdVendas)}</p>
           <p className="kpi-nota">{qtdVendas ? `${(pecas / qtdVendas).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} peças por venda` : "atendimentos com venda"}</p>
         </div>
         <div className="kpi">
-          <div className="kpi-topo"><span>Ticket médio</span><span className="seta"><Icone nome="clientes" tamanho={16} /></span></div>
+          <div className="kpi-topo"><span>Ticket médio<Info texto="Vendido no mês ÷ número de vendas." /></span><span className="seta"><Icone nome="clientes" tamanho={16} /></span></div>
           <p className="kpi-valor">{reais(ticket)}</p>
           <p className="kpi-nota">{temHera && mes === hojeIso.slice(0, 7) && heraPorMes.get(mes)?.PREVISAO ? `previsão do mês ${reais(heraPorMes.get(mes)!.PREVISAO)}` : doMes ? `preço médio da peça ${reais(doMes.preco_medio)}` : "por venda"}</p>
         </div>

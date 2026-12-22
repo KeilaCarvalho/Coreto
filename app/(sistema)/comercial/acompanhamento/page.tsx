@@ -32,7 +32,7 @@ export default async function Acompanhamento({ searchParams }: { searchParams: P
 
   return (
     <>
-      <Cabecalho titulo="Acompanhamento do CRM" descricao="Quem cada vendedora chamou, a que horas, e quantas ainda faltam no dia. Conta cada vez que ela aperta “Feito” no CRM." />
+      <Cabecalho titulo="CRM" abas={[{ rotulo: "Clientes", href: "/comercial/clientes" }, { rotulo: "Acompanhamento", href: "/comercial/acompanhamento", ativa: true }]} descricao="Quem cada vendedora chamou, a que horas, e quantas ainda faltam no dia. Conta cada vez que ela aperta “Feito” no CRM." />
       <div className="ac-dia">
         <Link className="botao pequeno leve" href={url(somar(d.dia, -1), vendedora)}>← Dia anterior</Link>
         <strong>{d.hoje ? `Hoje, ${diaBR}` : diaBR}</strong>

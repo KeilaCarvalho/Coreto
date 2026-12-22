@@ -95,7 +95,8 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
   return (
     <>
       <Cabecalho
-        titulo={gestao ? "CRM · Clientes" : "Minhas clientes"}
+        titulo={gestao ? "CRM" : "Minhas clientes"}
+        abas={gestao ? [{ rotulo: "Clientes", href: "/comercial/clientes", ativa: true }, { rotulo: "Acompanhamento", href: "/comercial/acompanhamento" }] : undefined}
         descricao={gestao ? "Quem cada vendedora deve chamar hoje, aniversariantes, reativação, lançamentos e a carteira de cada uma." : "Quem chamar hoje, aniversariantes, reativação e lançamentos da sua carteira."}
         acoes={<>
           

@@ -73,11 +73,11 @@ export default async function ContasPagar({ searchParams }: { searchParams: Prom
   return (
     <>
       <Cabecalho
-        titulo="Contas a pagar"
+        titulo="Contas"
+        abas={[{ rotulo: "A pagar", href: "/financeiro/contas", ativa: true }, { rotulo: "A receber", href: "/financeiro/receber" }]}
         descricao={ca.conectado ? "Todas as contas do Conta Azul, dos meses passados e futuros. Vêm sozinhas de hora em hora." : `Todas as contas do Conta Azul, dos meses passados e futuros. ${ultima ? `Última importação do Conta Azul: ${quando(ultima)}.` : "Ainda não tem importação do Conta Azul."}`}
         trilha={[{ rotulo: "Financeiro", href: "/financeiro/fluxo" }]}
         acoes={<>
-          <Link className="botao leve" href="/financeiro/receber"><Icone nome="entrada" />Contas a receber</Link>
           {podeImportar && !ca.conectado && <Link className="botao" href="?importar=1" scroll={false}><Icone nome="entrada" />Importar do Conta Azul</Link>}
         </>}
       />
@@ -128,9 +128,9 @@ export default async function ContasPagar({ searchParams }: { searchParams: Prom
           </section>
 
           <div className="kpis fx-kpis fx-fechamento">
-            <Kpi destaque titulo="A pagar no mês" valor={reais(soma(cobradas))} nota={`${cobradas.length} ${cobradas.length === 1 ? "conta" : "contas"} · ${atrasadas.length} atrasada${atrasadas.length === 1 ? "" : "s"}`} />
+            <Kpi destaque titulo="A pagar no mês" info="Contas do Santander e da Caixa (com os cartões) em aberto neste mês, vindas do Conta Azul. As atrasadas entram." valor={reais(soma(cobradas))} nota={`${cobradas.length} ${cobradas.length === 1 ? "conta" : "contas"} · ${atrasadas.length} atrasada${atrasadas.length === 1 ? "" : "s"}`} />
             {porBanco.map((p) => (
-              <Kpi key={p.b} titulo={p.b} valor={reais(p.precisa)}
+              <Kpi key={p.b} titulo={p.b} info="Contas deste banco em aberto no mês. O saldo é o do último lançamento do Fluxo; sobra ou falta = saldo − contas." valor={reais(p.precisa)}
                 nota={eCartao(p.b) ? `${p.lista.length} em aberto · paga na fatura`
                   : p.saldo == null ? "sem saldo no Fluxo"
                   : `saldo ${reais(p.saldo)}${dataFluxo ? ` em ${dataCurta(dataFluxo).slice(0, 5)}` : ""} · ${p.sobra! >= 0 ? `sobra ${reais(p.sobra)}` : `faltam ${reais(-p.sobra!)}`}`}

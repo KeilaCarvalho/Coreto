@@ -54,7 +54,7 @@ export default async function Saldos({ searchParams }: { searchParams: Promise<{
 
   return (
     <>
-      <Cabecalho titulo="Saldos de estoque" descricao="Quantas peças existem em cada lugar agora, calculado a partir de todas as movimentações."
+      <Cabecalho titulo="Estoque" abas={[{ rotulo: "Saldos", href: "/estoque/saldos", ativa: true }, { rotulo: "Movimentações", href: "/estoque/movimentacoes" }]} descricao="Quantas peças existem em cada lugar agora, calculado a partir de todas as movimentações."
         acoes={sessao.pode("estoque", "criar") && <Link className="botao" href="/estoque/movimentacoes">Registrar movimentação</Link>} />
       <section className="painel">
         <div className="painel-topo">

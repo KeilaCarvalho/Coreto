@@ -103,18 +103,15 @@ export default async function ResumoDoDia({ searchParams }: { searchParams: Prom
       <Suspense><AvisoDaUrl /></Suspense>
       {erroTabela && <p className="aviso alerta"><Icone nome="alerta" />Esta parte ainda está sendo ativada no banco de dados. Volte em alguns minutos.</p>}
 
-      <div className="kpis">
-        <Kpi destaque titulo="Chegou hoje" valor={numero(chegouHoje.length)}
+      <div className="kpis" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
+        <Kpi destaque titulo="Chegou hoje" info="Documentos (notas, boletos, faturas) que chegaram hoje por e-mail ou foram jogados no sistema." valor={numero(chegouHoje.length)}
           nota={paraConferir.length ? `${numero(paraConferir.length)} para conferir no total` : "nada esperando conferência"} href="/financeiro/resumo?ver=hoje" />
-        <Kpi titulo="Falta lançar no Conta Azul" valor={numero(faltaLancar.length)}
+        <Kpi titulo="Falta lançar no Conta Azul" info="Documentos que chegaram e ainda não foram marcados como “Lancei”." valor={numero(faltaLancar.length)}
           nota={faltaLancar.length ? reais(faltaLancar.reduce((t, d) => t + Number(d.valor ?? 0), 0)) + " em documentos" : "tudo lançado"} />
-        <Kpi titulo="Falta anexar no Conta Azul" valor={numero(faltaAnexar.length)} nota={faltaAnexar.length ? "documento sem anexo no lançamento" : "tudo anexado"} />
-        <Kpi titulo="Vence em 7 dias" valor={reais(totalVencer)}
-          chip={vencidas.length ? `${vencidas.length} vencida${vencidas.length > 1 ? "s" : ""} · ` : undefined}
-          nota={`${numero(aVencer.length)} conta${aVencer.length === 1 ? "" : "s"}${semValor ? `, ${semValor} sem valor` : ""}`} />
+        <Kpi titulo="Falta anexar no Conta Azul" info="Documentos lançados no Conta Azul que ainda não foram marcados como “Anexei”." valor={numero(faltaAnexar.length)} nota={faltaAnexar.length ? "documento sem anexo no lançamento" : "tudo anexado"} />
       </div>
 
-      <div className="grade-2 cx-grade">
+      <div className="cx-grade">
         <section className="painel">
           <div className="painel-topo">
             <div><h2>Pendências do Conta Azul</h2><p>O que ainda não foi lançado ou anexado, do mais antigo para o mais novo</p></div>
@@ -141,28 +138,6 @@ export default async function ResumoDoDia({ searchParams }: { searchParams: Prom
           ) : <Vazio titulo="Conta Azul em dia" texto="Tudo o que chegou já foi lançado e anexado." />}
         </section>
 
-        <section className="painel">
-          <div className="painel-topo">
-            <div><h2>Vencimentos</h2><p>Vencidas e o que vence nos próximos 7 dias</p></div>
-            {vencidas.length > 0 && <span className="etiqueta erro">{vencidas.length} vencida{vencidas.length > 1 ? "s" : ""}</span>}
-          </div>
-          {aVencer.length ? (
-            <ul className="lista-simples cx-lista">
-              {aVencer.map((d) => (
-                <li key={d.id}>
-                  <span className="cx-quem">
-                    <Link className="linha-link" href={`${base}&doc=${d.id}`} scroll={false}><b>{tituloDocumento(d)}</b></Link>
-                    <span className="mini">{TIPOS_DOCUMENTO[d.tipo]} · <Vencimento vence={d.vence_em} pago={d.pago} hoje={hoje} /></span>
-                  </span>
-                  <span className="cx-botoes">
-                    <strong className="cx-valor">{d.valor != null ? reais(Number(d.valor)) : "—"}</strong>
-                    {podeEditar && <Etapa id={d.id} etapa="pago" feito={d.pago} rotulo="Paguei" feitoRotulo="Pago" />}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : <Vazio titulo="Nada vencendo" texto="Quando você informar o vencimento na conferência, a conta aparece aqui." />}
-        </section>
       </div>
 
       <section className="painel" style={{ marginTop: 16 }}>

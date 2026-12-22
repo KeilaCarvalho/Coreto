@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Info } from "@/components/info";
 import { exigir } from "@/lib/sessao";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { Cabecalho } from "@/components/cabecalho";
@@ -137,22 +138,22 @@ function FechamentoMes({ m, anterior, emAndamento, caixa, aberto }: {
       {emAndamento && <p className="aviso"><Icone nome="relogio" />Mês em andamento: as vendas entram de hora em hora e as contas pagas, a cada nova importação do Conta Azul.</p>}
       <section className="kpis rs-kpis" aria-label={`Resumo de ${mesLongo(m.mes)}`}>
         <div className="kpi destaque">
-          <div className="kpi-topo"><span>Entrou</span><span className="seta"><Icone nome="entrada" tamanho={16} /></span></div>
+          <div className="kpi-topo"><span>Entrou<Info texto="Vendas do caixa do HeraDash no mês (tudo o que foi vendido). Venda parcelada entra inteira no mês da venda." /></span><span className="seta"><Icone nome="entrada" tamanho={16} /></span></div>
           <p className="kpi-valor">{reais(m.vendas)}</p>
           <p className="kpi-nota"><Variacao atual={m.vendas} anterior={anterior?.vendas ?? null} /> vendas no caixa</p>
         </div>
         <div className="kpi">
-          <div className="kpi-topo"><span>Saiu</span><span className="seta"><Icone nome="cifrao" tamanho={16} /></span></div>
+          <div className="kpi-topo"><span>Saiu<Info texto="Contas pagas no mês, pela data de pagamento, vindas do Conta Azul." /></span><span className="seta"><Icone nome="cifrao" tamanho={16} /></span></div>
           <p className="kpi-valor">{reais(m.saiu)}</p>
           <p className="kpi-nota"><Variacao atual={m.saiu} anterior={anterior?.saiu ?? null} inverter /> {m.pagamentos} contas pagas</p>
         </div>
         <div className="kpi">
-          <div className="kpi-topo"><span>Sobrou no caixa</span><span className="seta"><Icone nome="banco" tamanho={16} /></span></div>
+          <div className="kpi-topo"><span>Sobrou no caixa<Info texto="Entrou − saiu no mês. Não é o saldo do banco: compra paga num mês e vendida no outro mexe nessa conta." /></span><span className="seta"><Icone nome="banco" tamanho={16} /></span></div>
           <p className={`kpi-valor ${resultado < 0 ? "negativo" : ""}`}>{reais(resultado)}</p>
           <p className="kpi-nota">entrou − saiu</p>
         </div>
         <div className="kpi">
-          <div className="kpi-topo"><span>Resultado operacional</span><span className="seta"><Icone nome="diagonal" tamanho={16} /></span></div>
+          <div className="kpi-topo"><span>Resultado operacional<Info texto="Vendas − impostos − custo do produto − despesas variáveis − despesas fixas, em % das vendas. Investimentos e empréstimos ficam de fora." /></span><span className="seta"><Icone nome="diagonal" tamanho={16} /></span></div>
           <p className={`kpi-valor ${d.operacional < 0 ? "negativo" : ""}`}>{fmtPct(pct(d.operacional, d.receita))}</p>
           <p className="kpi-nota">{reais(d.operacional)}{dAnt ? <> · antes {fmtPct(pct(dAnt.operacional, dAnt.receita))}</> : null}</p>
         </div>
@@ -264,10 +265,10 @@ function VisaoAno({ ano, meses, completos, mesAtual }: { ano: string; meses: Mes
   return (
     <>
       <section className="kpis rs-kpis" aria-label={`Resumo de ${ano}`}>
-        <div className="kpi destaque"><div className="kpi-topo"><span>Vendas no ano</span><span className="seta"><Icone nome="entrada" tamanho={16} /></span></div><p className="kpi-valor">{reais(vendasAno)}</p><p className="kpi-nota">{meses.filter((m) => m.vendas > 0).length} meses com venda</p></div>
-        <div className="kpi"><div className="kpi-topo"><span>Saídas</span><span className="seta"><Icone nome="cifrao" tamanho={16} /></span></div><p className="kpi-valor">{reais(soma.saiu)}</p><p className="kpi-nota">{completos.length} meses com contas importadas</p></div>
+        <div className="kpi destaque"><div className="kpi-topo"><span>Vendas no ano<Info texto="Soma das vendas do caixa do HeraDash de todos os meses do ano." /></span><span className="seta"><Icone nome="entrada" tamanho={16} /></span></div><p className="kpi-valor">{reais(vendasAno)}</p><p className="kpi-nota">{meses.filter((m) => m.vendas > 0).length} meses com venda</p></div>
+        <div className="kpi"><div className="kpi-topo"><span>Saídas<Info texto="Soma das contas pagas no ano, pelo Conta Azul. Só conta os meses que já têm contas importadas." /></span><span className="seta"><Icone nome="cifrao" tamanho={16} /></span></div><p className="kpi-valor">{reais(soma.saiu)}</p><p className="kpi-nota">{completos.length} meses com contas importadas</p></div>
         <div className="kpi"><div className="kpi-topo"><span>Sobrou no caixa</span><span className="seta"><Icone nome="banco" tamanho={16} /></span></div><p className={`kpi-valor ${soma.vendas - soma.saiu < 0 ? "negativo" : ""}`}>{reais(soma.vendas - soma.saiu)}</p><p className="kpi-nota">nos meses com contas</p></div>
-        <div className="kpi"><div className="kpi-topo"><span>Despesas fixas por mês</span><span className="seta"><Icone nome="calendario" tamanho={16} /></span></div><p className="kpi-valor">{mediaFixas != null ? reais(mediaFixas) : "—"}</p><p className="kpi-nota">média dos meses fechados</p></div>
+        <div className="kpi"><div className="kpi-topo"><span>Despesas fixas por mês<Info texto="Média das despesas fixas (pessoal, pró-labore, ocupação, marketing e administrativo) nos meses fechados." /></span><span className="seta"><Icone nome="calendario" tamanho={16} /></span></div><p className="kpi-valor">{mediaFixas != null ? reais(mediaFixas) : "—"}</p><p className="kpi-nota">média dos meses fechados</p></div>
       </section>
 
       <div className="fx-grade">

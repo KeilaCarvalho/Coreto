@@ -1,16 +1,22 @@
 import Link from "next/link";
 import { Icone } from "@/components/icone";
+import { Info } from "@/components/info";
 
-export function Kpi({ titulo, valor, nota, destaque, href, chip }: {
+export function Kpi({ titulo, valor, nota, destaque, href, chip, info }: {
   titulo: string; valor: React.ReactNode; nota?: string; destaque?: boolean; href?: string; chip?: string;
+  /** De onde vem o número, em uma frase (aparece no ⓘ). */
+  info?: string;
 }) {
   const corpo = (
     <>
-      <div className="kpi-topo"><span>{titulo}</span>{href && <span className="seta"><Icone nome="diagonal" /></span>}</div>
+      <div className="kpi-topo"><span>{titulo}{info && <Info texto={info} />}</span>{href && <span className="seta"><Icone nome="diagonal" /></span>}</div>
       <p className="kpi-valor">{valor}</p>
       {(nota || chip) && <p className="kpi-nota">{chip && <b>{chip}</b>}{nota}</p>}
     </>
   );
+  // Com ⓘ, o cartão não pode ser um link inteiro (um botão dentro de link não funciona no celular):
+  // o link cobre o cartão por baixo e o ⓘ fica por cima.
+  if (href && info) return <div className={`kpi${destaque ? " destaque" : ""}`}><Link className="kpi-link" href={href} aria-label={titulo} />{corpo}</div>;
   return href
     ? <Link className={`kpi${destaque ? " destaque" : ""}`} href={href}>{corpo}</Link>
     : <div className={`kpi${destaque ? " destaque" : ""}`}>{corpo}</div>;

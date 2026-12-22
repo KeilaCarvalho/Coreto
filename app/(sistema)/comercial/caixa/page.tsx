@@ -98,9 +98,9 @@ export default async function Caixa({ searchParams }: { searchParams: Promise<{ 
       ) : (
         <>
           <div className="kpis">
-            <Kpi titulo="Vendido" valor={reais(total)} nota={`${validas.length} vendas · ${pecas} peças`} destaque />
-            <Kpi titulo="Ticket médio" valor={reais(validas.length ? total / validas.length : 0)} nota={pecas && validas.length ? `${(pecas / validas.length).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} peças por venda` : "—"} />
-            <Kpi titulo="Dinheiro na gaveta" valor={reais(esperado)} nota={`troco inicial ${reais(Number(aberta.fundo_troco))}`} />
+            <Kpi titulo="Vendido" info="Soma das vendas deste caixa aberto, sem as canceladas." valor={reais(total)} nota={`${validas.length} vendas · ${pecas} peças`} destaque />
+            <Kpi titulo="Ticket médio" info="Vendido ÷ número de vendas deste caixa." valor={reais(validas.length ? total / validas.length : 0)} nota={pecas && validas.length ? `${(pecas / validas.length).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} peças por venda` : "—"} />
+            <Kpi titulo="Dinheiro na gaveta" info="Troco inicial + vendas em dinheiro + suprimentos − sangrias e trocos." valor={reais(esperado)} nota={`troco inicial ${reais(Number(aberta.fundo_troco))}`} />
             <Kpi titulo="Trocas" valor={reais(validas.reduce((t, v) => t + Number(v.trocas), 0))} nota={`${vendas.length - validas.length} canceladas`} />
           </div>
 

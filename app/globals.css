@@ -3483,3 +3483,16 @@ a.vv-dia { text-decoration: none; color: inherit; }
   .rs-lista-meses { display: block; }
   .rs-colunas { display: none; }
 }
+
+/* ⓘ de onde vem o número */
+.info { position: relative; display: inline-flex; vertical-align: middle; margin-left: 6px; z-index: 3; }
+.info-botao { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1px solid currentColor; background: transparent; color: inherit; opacity: .55; font: italic 700 12px/1 Georgia, serif; cursor: pointer; }
+.info-botao:hover, .info-botao[aria-expanded="true"] { opacity: 1; }
+.info-botao::before { content: ""; position: absolute; inset: -11px; }
+.info-balao { position: absolute; top: calc(100% + 8px); left: -10px; width: min(280px, 78vw); padding: 10px 12px; border-radius: 12px; background: #161917; color: #fff; font-size: 12.5px; font-weight: 500; line-height: 1.45; letter-spacing: 0; text-transform: none; white-space: normal; box-shadow: 0 12px 28px -8px rgba(0,0,0,.45); }
+.kpi .info-balao { left: auto; right: -10px; }
+.kpi-topo > span:first-child { display: inline-flex; align-items: center; }
+.kpi-link { position: absolute; inset: 0; border-radius: inherit; z-index: 1; }
+.pv-previsto { display: block; font-size: 11.5px; font-weight: 500; color: var(--suave); }
+.pv-cab .info-balao { text-transform: none; letter-spacing: 0; font-weight: 500; right: 0; left: auto; }
+.painel-topo h2 .info { font-size: 13px; }

@@ -8,10 +8,19 @@ import type { GrupoMenu } from "@/lib/navegacao";
 import { TabelasNoCelular } from "@/components/tabelas-celular";
 import { UltimaAtualizacao } from "@/components/hera/ultima-atualizacao";
 
+const ABAS_DE: Record<string, string> = {
+  "/financeiro/receber": "/financeiro/contas",
+  "/estoque/movimentacoes": "/estoque/saldos",
+  "/comercial/acompanhamento": "/comercial/clientes",
+  "/pessoas/retiradas": "/pessoas/folha",
+};
+const principalDe = (c: string) => Object.entries(ABAS_DE).reduce((r, [de, para]) => (r === de || r.startsWith(de + "/") ? para : r), c);
+
 export function Estrutura({ grupos, tarefas, nome, email, sair, pendencias, children }: {
   grupos: GrupoMenu[]; tarefas: boolean; nome: string; email: string; sair: () => Promise<void>; pendencias: number; children: React.ReactNode;
 }) {
-  const caminho = usePathname();
+  // Telas que viraram aba de outra: o menu marca o item da tela principal.
+  const caminho = principalDe(usePathname());
   const router = useRouter();
   const [aberto, setAberto] = useState(false);
   // Aba tocada fica marcada na hora, sem esperar a tela carregar.

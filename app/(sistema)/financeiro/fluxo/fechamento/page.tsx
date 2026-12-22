@@ -118,10 +118,10 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
           )}
 
           <div className="kpis fx-kpis fx-fechamento">
-            <Kpi destaque titulo="Vendas no mês" valor={<Valor v={t.vendasMes} />} nota={`total de ${mesPorExtenso(mes).split(" ")[0]}`} />
-            <Kpi titulo="Contas pagas" valor={<Valor v={t.contasPagas} />} nota={`${pct(t.contasPagas, t.contasPagas + t.contasAPagar)} das contas · ${reais(t.contasAPagar)} a pagar`} />
-            <Kpi titulo="Saldo em conta" valor={<Valor v={t.saldo} />} nota={ultimo ? `no lançamento de ${ultimo.data.slice(8, 10)}/${ultimo.data.slice(5, 7)}` : "sem lançamento"} />
-            <Kpi titulo="Saldo após as contas" valor={<Valor v={t.sobra} />} nota="saldo em conta - contas a pagar" />
+            <Kpi destaque titulo="Vendas no mês" info="Soma das vendas do caixa do HeraDash no mês." valor={<Valor v={t.vendasMes} />} nota={`total de ${mesPorExtenso(mes).split(" ")[0]}`} />
+            <Kpi titulo="Contas pagas" info="Contas do mês já pagas, pelo Conta Azul." valor={<Valor v={t.contasPagas} />} nota={`${pct(t.contasPagas, t.contasPagas + t.contasAPagar)} das contas · ${reais(t.contasAPagar)} a pagar`} />
+            <Kpi titulo="Saldo em conta" info="Soma dos saldos dos bancos no último dia lançado do mês." valor={<Valor v={t.saldo} />} nota={ultimo ? `no lançamento de ${ultimo.data.slice(8, 10)}/${ultimo.data.slice(5, 7)}` : "sem lançamento"} />
+            <Kpi titulo="Saldo após as contas" info="Saldo em conta − contas a pagar do mês. O a receber fica de fora porque não se sabe quando entra." valor={<Valor v={t.sobra} />} nota="saldo em conta - contas a pagar" />
           </div>
 
           <div className="grade-lateral">
