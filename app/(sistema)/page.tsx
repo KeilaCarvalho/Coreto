@@ -172,7 +172,8 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
   if (semPreco) sinais.push({ tipo: "atencao", icone: "entrada", titulo: `${semPreco} ${semPreco === 1 ? "chegada" : "chegadas"} da facção sem preço`, texto: "Precifique para liberar para a loja", href: "/producao/recebimentos", acao: "Precificar" });
   if (prontos) sinais.push({ tipo: "ok", icone: "entrada", titulo: `${prontos} ${prontos === 1 ? "chegada pronta" : "chegadas prontas"} para liberar`, texto: "Já têm preço, falta liberar as peças", href: "/producao/recebimentos", acao: "Liberar" });
   if (opsAtrasadas) sinais.push({ tipo: "urgente", icone: "quadro", titulo: `${opsAtrasadas} ${opsAtrasadas === 1 ? "OP atrasada" : "OPs atrasadas"}`, texto: "Prazo vencido no quadro de produção", href: "/producao/quadro", acao: "Ver quadro" });
-  if (fotosR.count) sinais.push({ tipo: "atencao", icone: "fotos", titulo: `${fotosR.count} ${fotosR.count === 1 ? "peça" : "peças"} das fotos para resolver`, texto: "Para devolver ou com aviso de devolução/doação", href: "/marketing", acao: "Ver" });
+  // Peças para fotos saiu do menu (não é usado): sem aviso no Início.
+  if (false && fotosR.count) sinais.push({ tipo: "atencao", icone: "fotos", titulo: `${fotosR.count} ${fotosR.count === 1 ? "peça" : "peças"} das fotos para resolver`, texto: "Para devolver ou com aviso de devolução/doação", href: "/marketing", acao: "Ver" });
   const pedidos = (acessoR.data ?? []) as { nome: string }[];
   if (pedidos.length) sinais.push({ tipo: "atencao", icone: "acessos", titulo: `${pedidos.map((p) => p.nome.split(" ")[0]).join(", ")} ${pedidos.length === 1 ? "pediu" : "pediram"} acesso`, texto: "Escolha o perfil e libere", href: "/configuracoes/acessos", acao: "Revisar" });
 
