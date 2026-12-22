@@ -34,9 +34,6 @@ export const MENU: GrupoMenu[] = [
     { rotulo: "Importar relatórios", href: "/comercial/relatorios", modulo: "relatorios", icone: "arquivo" },
     { rotulo: "CRM", href: "/comercial/clientes", modulo: "comercial", icone: "clientes" },
   ] },
-  { rotulo: "Marketing", itens: [
-    { rotulo: "Peças para fotos", href: "/marketing", modulo: "marketing", icone: "fotos" },
-  ] },
   { rotulo: "Financeiro", itens: [
     { rotulo: "Resumo do dia", href: "/financeiro/resumo", modulo: "resumo", icone: "calendario" },
     { rotulo: "Fluxo financeiro", href: "/financeiro/fluxo", modulo: "financeiro", icone: "financeiro" },
