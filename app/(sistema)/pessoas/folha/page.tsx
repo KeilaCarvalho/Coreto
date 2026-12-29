@@ -10,7 +10,7 @@ import { BotaoEnviar, FormAcao } from "@/components/form-acao";
 import { AvisoDaUrl, CancelarJanela, JanelaLateral } from "@/components/janela-lateral";
 import { BotaoPdfFolha } from "@/components/folha/botao-pdf";
 import { CamposItem } from "@/components/folha/campos-item";
-import { calcularFolha, casarEquipe, metaAlcancada, type Diaria, feriadosDoPeriodo, periodoPadrao, dataBR, percentualBR, tipoItem, type Ajuste, type Folha, type Item, type LinhaFolha, type Pessoa, type Regra } from "@/lib/folha";
+import { calcularFolha, casarEquipe, type Premiacao, metaAlcancada, type Diaria, feriadosDoPeriodo, periodoPadrao, dataBR, percentualBR, tipoItem, type Ajuste, type Folha, type Item, type LinhaFolha, type Pessoa, type Regra } from "@/lib/folha";
 import { lerLinhas } from "@/lib/fluxo";
 import { reais } from "@/lib/formatos";
 import { criarFolha, excluirItem, incluirPessoa, lancarItem, salvarDiarias, salvarAjuste, salvarPeriodo, salvarRegra } from "./acoes";
@@ -63,7 +63,7 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
   // mais as que já foram descontadas nesta folha.
   const fimMesSeguinte = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)) + 1, 0)).toISOString().slice(0, 10);
   const fimMes = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).toISOString().slice(0, 10);
-  const [{ data: folhaR }, { data: regrasR }, { data: pessoasR }, { data: fluxoR }, { data: ajustesR }, { data: itensR }, { data: parcelasR }, { data: heraMesR }, { data: heraDiasR }, { data: diariasR }] = await Promise.all([
+  const [{ data: folhaR }, { data: regrasR }, { data: pessoasR }, { data: fluxoR }, { data: ajustesR }, { data: itensR }, { data: parcelasR }, { data: heraMesR }, { data: heraDiasR }, { data: diariasR }, { data: premiacaoR }] = await Promise.all([
     supabase.from("folhas").select("mes, vt_inicio, vt_fim, feriados, fechada_em").eq("mes", mes).maybeSingle(),
     supabase.from("folha_regras").select("*"),
     supabase.from("pessoas").select("id, nome, nome_vendas").is("arquivado_em", null).order("nome"),
@@ -75,7 +75,10 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
     supabase.from("hera_meses").select("metricas").eq("mes", mes),
     supabase.from("hera_dias").select("faturamento").gte("data", mes).lte("data", fimMes),
     supabase.from("folha_diarias").select("id, pessoa_id, data, pecas, valor, observacao").gte("data", mes).lte("data", fimMes).order("data"),
+    // Cartaz de premiação do mês: a comissão das vendedoras segue a meta mensal batida.
+    supabase.from("premiacoes").select("regras").eq("mes", mes).maybeSingle(),
   ]);
+  const premiacao = ((premiacaoR as { regras: Premiacao } | null)?.regras ?? null) as Premiacao | null;
   // Total vendido pela loja no mês (base da comissão da gerente): resumo do HeraDash, ou a soma dos dias.
   const lojaMes = ((heraMesR ?? []) as { metricas: { VALOR_TOTAL?: number } | null }[]).reduce((t, m) => t + n(m.metricas?.VALOR_TOTAL), 0);
   const vendasLoja = lojaMes || ((heraDiasR ?? []) as { faturamento: number }[]).reduce((t, d) => t + n(d.faturamento), 0);
@@ -95,7 +98,7 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
   const equipeFluxo = lerLinhas((fluxoR as { vendedoras: unknown } | null)?.vendedoras);
   const linhas: LinhaFolha[] = folha ? calcularFolha({
     folha, pessoas, regras, equipeFluxo, ajustes: (ajustesR ?? []) as Ajuste[], itens: ((itensR ?? []) as Item[]).map((i) => ({ ...i, valor: n(i.valor) })),
-    vendasLoja, diarias,
+    vendasLoja, diarias, premiacao,
   }) : [];
   const gerentes = linhas.filter((l) => l.tipo === "loja");
   const cortes = linhas.filter((l) => l.tipo === "diaria");
@@ -170,7 +173,7 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
                         <LinhaClicavel key={l.pessoa.id} href={`${base}&pessoa=${l.pessoa.id}`}>
                           <td><Link className="linha-link" href={`${base}&pessoa=${l.pessoa.id}`} scroll={false}>{l.pessoa.nome}</Link>{!l.realizadoDoFluxo && l.vendedora && <div className="mini">{l.realizado ? "valor ajustado" : "sem vendas no mês"}</div>}</td>
                           <td className="num">{reais(l.realizado)}</td>
-                          <td className="num mini">{percentualBR(l.percentual)}{l.percentualAjustado && <div className="mini">só este mês</div>}</td>
+                          <td className="num mini">{percentualBR(l.percentual)}{l.percentualAjustado ? <div className="mini">só este mês</div> : l.pelaPremiacao && <div className="mini">{l.metaCartaz ? `meta de ${reais(l.metaCartaz)}` : "meta não atingida"}</div>}</td>
                           <td className="num">{reais(l.comissao)}</td>
                           <td className={`num${lanc < 0 ? " atrasado" : ""}`}>{l.itensComissao.length ? reais(lanc) : <span className="mini">—</span>}</td>
                           <td className="num"><strong>{reais(l.somaComissao)}</strong></td>
@@ -494,7 +497,7 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
                 <input type="hidden" name="pessoa_id" value={linhaAberta.pessoa.id} />
                 <div className="campos duas">
                   {(linhaAberta.vendedora || linhaAberta.tipo === "loja") && <div className="campo"><label htmlFor="aj-real">{linhaAberta.tipo === "loja" ? "Vendas da loja no mês" : "Vendeu no mês"}</label><input id="aj-real" name="realizado" inputMode="decimal" defaultValue={linhaAberta.realizadoDoFluxo ? "" : campo(linhaAberta.realizado)} placeholder={reais(linhaAberta.realizado)} /><span className="ajuda">Em branco: o que o HeraDash mostra (atualiza de hora em hora).</span></div>}
-                  {(linhaAberta.vendedora || linhaAberta.tipo === "loja") && <div className="campo"><label htmlFor="aj-pct">Comissão deste mês (%)</label><input id="aj-pct" name="percentual" inputMode="decimal" defaultValue={linhaAberta.percentualAjustado ? campo(Math.round(linhaAberta.percentual * 10000) / 100) : ""} placeholder={campo(Math.round((linhaAberta.percentualAjustado ? Number(linhaAberta.regra.comissao_percentual ?? 0) : linhaAberta.percentual) * 10000) / 100)} /><span className="ajuda">{linhaAberta.tipo === "loja" ? "Em branco: o da meta alcançada." : "Em branco: o percentual da regra."}</span></div>}
+                  {(linhaAberta.vendedora || linhaAberta.tipo === "loja") && <div className="campo"><label htmlFor="aj-pct">Comissão deste mês (%)</label><input id="aj-pct" name="percentual" inputMode="decimal" defaultValue={linhaAberta.percentualAjustado ? campo(Math.round(linhaAberta.percentual * 10000) / 100) : ""} placeholder={campo(Math.round((linhaAberta.percentualAjustado ? Number(linhaAberta.regra.comissao_percentual ?? 0) : linhaAberta.percentual) * 10000) / 100)} /><span className="ajuda">{linhaAberta.tipo === "loja" ? "Em branco: o da meta alcançada." : linhaAberta.pelaPremiacao ? "Em branco: o do cartaz de premiação do mês (pela meta batida)." : "Em branco: o percentual da regra."}</span></div>}
                   {linhaAberta.regra.recebe_vt && <div className="campo"><label htmlFor="aj-dias">Dias de VT</label><input id="aj-dias" name="dias_vt" inputMode="numeric" defaultValue={linhaAberta.diasAjustados ? linhaAberta.dias : ""} placeholder={String(linhaAberta.dias)} /><span className="ajuda">Para faltas ou férias.</span></div>}
                 </div>
                 <div style={{ marginTop: 12 }}><BotaoEnviar className="botao leve pequeno">Salvar ajustes</BotaoEnviar></div>

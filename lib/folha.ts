@@ -18,6 +18,17 @@ export function metaAlcancada(metas: Meta[] | null | undefined, vendas: number) 
   for (const m of l) { if (vendas >= m.a_partir) atual = m; else { proxima = m; break; } }
   return { atual, proxima, nivel: atual ? l.indexOf(atual) : -1 };
 }
+/** Regras do cartaz de premiação do mês (tabela premiacoes): comissão da vendedora pela meta mensal batida. */
+export type Premiacao = { mensal: { meta: number; comissao: number; premio?: string }[]; comissao_sem_meta: number };
+
+/** Comissão da vendedora pelo cartaz do mês: a da maior meta batida, ou a de "meta não atingida". */
+export function comissaoDoCartaz(p: Premiacao, vendas: number) {
+  const metas = [...(p.mensal ?? [])].sort((a, b) => a.meta - b.meta);
+  let atual: (typeof metas)[number] | null = null;
+  for (const m of metas) if (vendas >= Number(m.meta)) atual = m;
+  return { percentual: atual ? Number(atual.comissao) : Number(p.comissao_sem_meta), meta: atual ? Number(atual.meta) : null };
+}
+
 export type Pessoa = { id: string; nome: string; nome_vendas?: string | null };
 export type Folha = { mes: string; vt_inicio: string; vt_fim: string; feriados: string[]; fechada_em: string | null };
 export type Ajuste = { pessoa_id: string; realizado: number | null; dias_vt: number | null; percentual?: number | null };
@@ -105,6 +116,8 @@ export type LinhaFolha = {
   pessoa: Pessoa; regra: Regra;
   // comissão
   vendedora: boolean; realizado: number; realizadoDoFluxo: boolean; percentual: number; percentualAjustado: boolean; comissao: number;
+  // comissão pelo cartaz de premiação do mês (null = não usa cartaz) e a meta mensal batida
+  pelaPremiacao: boolean; metaCartaz: number | null;
   itensComissao: Item[]; somaComissao: number;
   // vale-transporte e ajuda de custo
   dias: number; diasAjustados: boolean; vt: number; descontoVt: number; ajudaCusto: number; bonusFixo: number;
@@ -116,7 +129,7 @@ export type LinhaFolha = {
 
 export function calcularFolha(args: {
   folha: Folha; pessoas: Pessoa[]; regras: Regra[]; equipeFluxo: { nome: string; valor: number }[]; ajustes: Ajuste[]; itens: Item[];
-  vendasLoja?: number; diarias?: Diaria[];
+  vendasLoja?: number; diarias?: Diaria[]; premiacao?: Premiacao | null;
 }): LinhaFolha[] {
   const { folha, pessoas, regras, equipeFluxo, ajustes, itens } = args;
   const tipoDe = (r: Regra): TipoComissao => r.tipo_comissao ?? "vendas";
@@ -132,7 +145,10 @@ export function calcularFolha(args: {
     const doFluxo = tipo === "loja" ? args.vendasLoja : tipo === "vendas" ? fluxo.get(regra.pessoa_id) : undefined;
     const diarias = tipo === "diaria" ? (args.diarias ?? []).filter((d) => d.pessoa_id === regra.pessoa_id) : [];
     const realizado = tipo === "diaria" ? diarias.length : ajuste?.realizado != null ? Number(ajuste.realizado) : doFluxo ?? 0;
-    const pctRegra = tipo === "loja" ? (metaAlcancada(regra.metas, realizado).atual?.percentual ?? Number(regra.comissao_percentual ?? 0)) : Number(regra.comissao_percentual ?? 0);
+    // Vendedora com cartaz de premiação no mês: a comissão segue a meta mensal batida (ex.: 3,5% sem meta, 4% / 4,5% / 5%).
+    const cartaz = vendedora && args.premiacao?.mensal?.length ? comissaoDoCartaz(args.premiacao, realizado) : null;
+    const pctRegra = tipo === "loja" ? (metaAlcancada(regra.metas, realizado).atual?.percentual ?? Number(regra.comissao_percentual ?? 0))
+      : cartaz ? cartaz.percentual : Number(regra.comissao_percentual ?? 0);
     const percentual = tipo === "diaria" ? 0 : ajuste?.percentual != null ? Number(ajuste.percentual) : pctRegra;
     const comissao = tipo === "diaria" ? r2(diarias.reduce((t, d) => t + Number(d.valor), 0)) : vendedora || tipo === "loja" ? r2(realizado * percentual) : 0;
     const fixo = Number(regra.fixo_mensal) || 0;
@@ -153,6 +169,7 @@ export function calcularFolha(args: {
 
     return {
       pessoa, regra, vendedora, realizado, realizadoDoFluxo: ajuste?.realizado == null && doFluxo !== undefined, percentual, percentualAjustado: ajuste?.percentual != null, comissao,
+      pelaPremiacao: cartaz != null, metaCartaz: cartaz?.meta ?? null,
       itensComissao, somaComissao, dias, diasAjustados: ajuste?.dias_vt != null, vt, descontoVt, ajudaCusto, bonusFixo, itensVt, somaVt,
       tipo, fixo, diarias, pecas: diarias.reduce((t, d) => t + (Number(d.pecas) || 0), 0),
       total: r2(somaComissao + somaVt),
