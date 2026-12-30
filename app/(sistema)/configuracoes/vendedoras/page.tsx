@@ -8,7 +8,7 @@ import { quando } from "@/lib/formatos";
 export const metadata = { title: "Celular das vendedoras" };
 
 type Pessoa = { id: string; nome: string; apelido: string | null; nome_vendas: string | null; perfil_id: string | null; acesso_ativo: boolean };
-type Aparelho = { pessoa_id: string; criado_em: string; ultimo_uso: string | null; revogado_em: string | null; tentativas: number };
+type Aparelho = { pessoa_id: string; criado_em: string; ultimo_uso: string | null; revogado_em: string | null; tentativas: number; descricao: string | null };
 type Convite = { pessoa_id: string; expira_em: string; usado_em: string | null };
 
 export default async function CelularVendedoras() {
@@ -16,7 +16,7 @@ export default async function CelularVendedoras() {
   const sb = await supabaseServidor();
   const [{ data: pR }, { data: aR }, { data: cR }] = await Promise.all([
     sb.from("pessoas").select("id, nome, apelido, nome_vendas, perfil_id, acesso_ativo").eq("e_vendedora", true).is("arquivado_em", null).order("nome"),
-    sb.from("vendedora_aparelhos").select("pessoa_id, criado_em, ultimo_uso, revogado_em, tentativas").order("criado_em", { ascending: false }),
+    sb.from("vendedora_aparelhos").select("pessoa_id, criado_em, ultimo_uso, revogado_em, tentativas, descricao").order("criado_em", { ascending: false }),
     sb.from("vendedora_convites").select("pessoa_id, expira_em, usado_em").order("criado_em", { ascending: false }),
   ]);
   // Só vendedoras de verdade: quem já tem outro perfil (ex.: gerente) entra com e-mail.
