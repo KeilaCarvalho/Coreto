@@ -27,22 +27,23 @@ export default async function CelularVendedoras() {
 
   return (
     <>
-      <Cabecalho titulo="Celular das vendedoras" descricao="Cada vendedora entra só pelo celular dela, com um PIN de 4 números. Gere o link, mande no WhatsApp dela e ela cria o PIN no primeiro acesso." />
+      <Cabecalho titulo="Acesso das vendedoras" descricao="Cada vendedora entra com um PIN de 4 números, pelo celular dela e, se quiser, também pelo computador. Gere o link, mande no WhatsApp e ela abre no aparelho que vai usar (um link para cada aparelho)." />
       <section className="painel">
         {pessoas.length ? (
           <ul className="adm-lista">
             {pessoas.map((p) => {
-              const ativo = aparelhos.find((a) => a.pessoa_id === p.id && !a.revogado_em);
+              const ativos = aparelhos.filter((a) => a.pessoa_id === p.id && !a.revogado_em);
+              const ativo = ativos[0];
               const ultimoBloq = aparelhos.find((a) => a.pessoa_id === p.id && a.revogado_em);
               const pendente = convites.find((c) => c.pessoa_id === p.id && !c.usado_em && c.expira_em > agora);
-              const status = ativo ? { t: "celular cadastrado", c: "ok" } : pendente ? { t: "link enviado, aguardando", c: "info" } : ultimoBloq ? { t: "bloqueado", c: "erro" } : { t: "sem acesso", c: "neutra" };
+              const status = ativo ? { t: ativos.length > 1 ? `${ativos.length} aparelhos` : "aparelho cadastrado", c: "ok" } : pendente ? { t: "link enviado, aguardando", c: "info" } : ultimoBloq ? { t: "bloqueado", c: "erro" } : { t: "sem acesso", c: "neutra" };
               return (
                 <li key={p.id} className="adm-item">
                   <div className="adm-item-topo">
                     <div>
                       <strong>{p.apelido || p.nome}</strong>
                       <p className="mini">
-                        {ativo ? `cadastrado ${quando(ativo.criado_em)}${ativo.ultimo_uso ? ` · último PIN ${quando(ativo.ultimo_uso)}` : ""}` : pendente ? `link vale até ${quando(pendente.expira_em)}` : "ainda não entrou pelo celular"}
+                        {ativo ? `${ativos.map((a) => /Android|iPhone|iPad|Mobile/i.test(a.descricao ?? "") ? "celular" : "computador").join(" e ")} · cadastrado ${quando(ativo.criado_em)}${ativo.ultimo_uso ? ` · último PIN ${quando(ativo.ultimo_uso)}` : ""}` : pendente ? `link vale até ${quando(pendente.expira_em)}` : "ainda não entrou"}
                       </p>
                     </div>
                     <span className={`etiqueta ${status.c}`}>{status.t}</span>
@@ -56,8 +57,7 @@ export default async function CelularVendedoras() {
         ) : <Vazio titulo="Nenhuma vendedora" texto="Marque as vendedoras em Gestão › Equipe." />}
       </section>
       <p className="mini" style={{ marginTop: 12 }}>
-        A vendedora vê só o painel com as vendas dela e o CRM da carteira dela. O link vale 3 dias e uma vez só; se ela trocar de celular ou esquecer o PIN, gere um link novo.
-        Cinco PINs errados bloqueiam o celular.
+        A vendedora vê só o painel com as vendas dela e o CRM da carteira dela. O link vale 3 dias e cadastra um aparelho; para o celular e o computador, mande um link para cada (ela fica com até 3 aparelhos). No computador da loja, cada vendedora escolhe o nome dela antes do PIN. Se esquecer o PIN, gere um link novo. Cinco PINs errados bloqueiam aquele aparelho.
       </p>
     </>
   );

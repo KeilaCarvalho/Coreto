@@ -6,7 +6,6 @@ import { sairVendedora } from "@/app/acesso/acoes";
 import { lerSessao } from "@/lib/sessao";
 import { menuPara, type GrupoMenu } from "@/lib/navegacao";
 import { supabaseServidor } from "@/lib/supabase/server";
-import { eCelular } from "@/lib/vendedora";
 
 // Telas que a vendedora pode abrir: o painel dela e o CRM da carteira dela.
 const TELAS_VENDEDORA = ["/", "/comercial/clientes", "/minhas-vendas", "/conta"];
@@ -24,15 +23,6 @@ export default async function LayoutSistema({ children }: { children: React.Reac
     const h = await headers();
     const caminho = h.get("x-caminho") ?? "/";
     if (!TELAS_VENDEDORA.some((t) => caminho === t || (t !== "/" && caminho.startsWith(t + "/")))) redirect("/");
-    if (!eCelular(h.get("user-agent"))) {
-      return (
-        <main className="vd-bloqueio">
-          <h1>Abra no seu celular</h1>
-          <p>O acesso das vendedoras funciona só pelo celular cadastrado.</p>
-          <form action={sairVendedora}><button className="botao leve" type="submit">Sair</button></form>
-        </main>
-      );
-    }
     return (
       <Estrutura tarefas={false} grupos={MENU_VENDEDORA} nome={sessao.pessoa.nome} email="" sair={sairVendedora} pendencias={0}>
         {children}

@@ -3496,3 +3496,9 @@ a.vv-dia { text-decoration: none; color: inherit; }
 .pv-previsto { display: block; font-size: 11.5px; font-weight: 500; color: var(--suave); }
 .pv-cab .info-balao { text-transform: none; letter-spacing: 0; font-weight: 500; right: 0; left: auto; }
 .painel-topo h2 .info { font-size: 13px; }
+
+/* Acesso das vendedoras: escolher quem é (computador com mais de uma vendedora) */
+.vd-quem { display: grid; gap: 8px; margin-bottom: 6px; }
+.vd-quem-op { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid rgba(255,255,255,.18); border-radius: 12px; cursor: pointer; }
+.vd-quem-op:has(input:checked) { border-color: #2ec4c7; background: rgba(46,196,199,.12); }
+.vd-quem-op input { accent-color: #2ec4c7; }

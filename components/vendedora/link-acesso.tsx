@@ -12,10 +12,9 @@ export function LinkAcesso({ pessoa, nome, temCelular }: { pessoa: string; nome:
   const [copiado, setCopiado] = useState(false);
   const [indo, comecar] = useTransition();
   const router = useRouter();
-  const texto = link ? `Oi, ${nome}! Este é o seu acesso ao sistema da Coreto. Abra no seu celular e crie um PIN de 4 números (vale por 3 dias, uma vez só): ${link}` : "";
+  const texto = link ? `Oi, ${nome}! Este é o seu acesso ao sistema da Coreto. Abra no aparelho que você vai usar (celular ou computador) e crie um PIN de 4 números (vale por 3 dias, uma vez só): ${link}` : "";
 
   const gerar = () => {
-    if (temCelular && !confirm(`O celular atual de ${nome} deixa de funcionar quando ela usar o link novo. Gerar mesmo assim?`)) return;
     comecar(async () => {
       setErro(null); setCopiado(false);
       const r = await gerarLinkVendedora(pessoa);
@@ -24,15 +23,15 @@ export function LinkAcesso({ pessoa, nome, temCelular }: { pessoa: string; nome:
     });
   };
   const bloquear = () => {
-    if (!confirm(`Bloquear o celular de ${nome}? Ela só volta a entrar com um link novo.`)) return;
+    if (!confirm(`Bloquear todos os aparelhos de ${nome}? Ela só volta a entrar com um link novo.`)) return;
     comecar(async () => { const r = await bloquearCelular(pessoa); if (r.erro) setErro(r.erro); router.refresh(); });
   };
 
   return (
     <div className="vd-link">
       <div className="vd-link-botoes">
-        <button className="botao pequeno" type="button" onClick={gerar} disabled={indo}>{indo ? "Gerando…" : temCelular ? "Link novo" : "Gerar link de acesso"}</button>
-        {temCelular && <button className="botao pequeno leve" type="button" onClick={bloquear} disabled={indo}>Bloquear celular</button>}
+        <button className="botao pequeno" type="button" onClick={gerar} disabled={indo}>{indo ? "Gerando…" : temCelular ? "Link para outro aparelho" : "Gerar link de acesso"}</button>
+        {temCelular && <button className="botao pequeno leve" type="button" onClick={bloquear} disabled={indo}>Bloquear acesso</button>}
       </div>
       {erro && <p className="aviso erro" role="alert"><Icone nome="alerta" />{erro}</p>}
       {link && (
