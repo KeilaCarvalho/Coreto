@@ -10,7 +10,7 @@ const AUTORIZAR = "https://login.contaazul.com/#/oauth/authorize";
 // O app no portal ficou com o retorno padrão (https://contaazul.com): depois de autorizar, a Keila copia o
 // endereço da página que abriu e cola no sistema (acao "codigo"). Dá para trocar pelo segredo CONTAAZUL_RETORNO.
 const RETORNO = (Deno.env.get("CONTAAZUL_RETORNO") ?? "").trim() || "https://contaazul.com";
-const INICIO = "2026-08-01"; // primeiro vencimento que o robô traz (igual ao que já foi importado da planilha)
+const INICIO = "2026-01-01"; // primeiro vencimento que o robô traz (o ano de 2026 inteiro, para os Resultados)
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
@@ -188,6 +188,35 @@ async function datasDePagamento(tipo: Tipo, de: string, ate: string, vencDe: str
   return datas;
 }
 
+const diasEntre = (a: string, b: string) => Math.round((new Date(`${b}T12:00:00Z`).getTime() - new Date(`${a}T12:00:00Z`).getTime()) / 864e5);
+
+/** Contas pagas que ficaram sem data: a baixa foi lançada com data antiga (por exemplo, ao conciliar um mês passado),
+ *  fora da janela de dias olhada acima. Acha o dia dividindo o período ao meio, perguntando só por essas contas.
+ *  Para no limite de buscas; o que sobrar fica para a próxima rodada. */
+async function acharDatasFaltando(tipo: Tipo, faltam: Set<string>, de: string, ate: string, vencDe: string, vencAte: string, limite: { buscas: number }) {
+  const datas = new Map<string, string>();
+  const pagosEntre = async (a: string, b: string) => {
+    limite.buscas--;
+    return new Set((await buscarPeriodo(tipo, vencDe, vencAte, { data_pagamento_de: a, data_pagamento_ate: b })).map((i) => i.id));
+  };
+  // ids já confirmados como pagos entre a e b
+  const dividir = async (ids: string[], a: string, b: string): Promise<void> => {
+    if (!ids.length) return;
+    if (a === b) { for (const id of ids) datas.set(id, a); return; }
+    if (limite.buscas <= 0) return;
+    const meio = somarDias(a, Math.floor(diasEntre(a, b) / 2));
+    const naPrimeira = await pagosEntre(a, meio);
+    await dividir(ids.filter((id) => naPrimeira.has(id)), a, meio);
+    await dividir(ids.filter((id) => !naPrimeira.has(id)), somarDias(meio, 1), b);
+  };
+  if (!faltam.size || limite.buscas <= 0) return datas;
+  try {
+    const noPeriodo = await pagosEntre(de, ate);
+    await dividir([...faltam].filter((id) => noPeriodo.has(id)), de, ate);
+  } catch (e) { erros.push(`${tipo} sem data de pagamento: ${e instanceof Error ? e.message : e}`); }
+  return datas;
+}
+
 async function sincronizar(origem: string) {
   const hoje = hojeSP();
   const de = INICIO, ate = somarDias(hoje, 400);
@@ -241,6 +270,13 @@ async function sincronizar(origem: string) {
       nota_fiscal: (velha?.nota_fiscal as string) ?? null, observacao: (velha?.observacao as string) ?? null,
     };
   });
+  // Pagas sem data (baixa com data antiga): completa só essas, sem olhar o ano todo de novo.
+  const limite = { buscas: 40 };
+  {
+    const faltam = new Set(linhasP.filter((l) => l.valor_pago > 0 && !l.pago_em).map((l) => l.ca_id));
+    const achadas = await acharDatasFaltando("contas-a-pagar", faltam, de, hoje, de, ate, limite);
+    for (const l of linhasP) if (!l.pago_em && achadas.has(l.ca_id)) l.pago_em = achadas.get(l.ca_id)!;
+  }
   const linhasR = receber.map(({ item, conta }) => {
     const pago = r2(item.pago);
     return {
@@ -251,6 +287,12 @@ async function sincronizar(origem: string) {
       pago_em: pago > 0 ? (pagosR.get(item.id) ?? pagoAntigoR.get(item.id) ?? null) : null,
     };
   });
+
+  {
+    const faltam = new Set(linhasR.filter((l) => l.valor_pago > 0 && !l.pago_em).map((l) => l.ca_id));
+    const achadas = await acharDatasFaltando("contas-a-receber", faltam, de, hoje, de, ate, limite);
+    for (const l of linhasR) if (!l.pago_em && achadas.has(l.ca_id)) l.pago_em = achadas.get(l.ca_id)!;
+  }
 
   // Troca tudo do período de uma vez (o que foi excluído no Conta Azul sai daqui também).
   const { error } = await sb.rpc("contaazul_gravar", { p_de: de, p_ate: ate, p_pagar: linhasP, p_receber: linhasR, p_pago_ate: hoje });
