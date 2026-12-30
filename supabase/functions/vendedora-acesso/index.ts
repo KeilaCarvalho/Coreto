@@ -1,5 +1,6 @@
 // Login das vendedoras sem e-mail e senha.
-// "ativar": link pessoal (gerado pela administração) + PIN novo -> registra o celular e devolve uma sessão.
+// "ativar": link pessoal (gerado pela administração) + PIN novo -> registra o aparelho e devolve uma sessão.
+// O mesmo link, já usado, cadastra outro aparelho (ex.: computador) se ela digitar o PIN que já tem.
 // "entrar": segredo guardado no celular + PIN -> devolve uma sessão.
 // A sessão sai como token de link mágico, que o sistema troca por cookies de login (verifyOtp). Nada é enviado por e-mail.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -48,17 +49,24 @@ Deno.serve(async (req) => {
   let corpo: { acao?: string; convite?: string; aparelho?: string; pin?: string; descricao?: string };
   try { corpo = await req.json(); } catch { return json({ erro: "corpo" }, 400); }
   const pin = String(corpo.pin ?? "");
-  if (!/^\d{4}$/.test(pin)) return json({ erro: "pin_formato" }, 400);
 
   try {
+    // Estado do link (sem PIN): "novo" cria PIN; "reuso" cadastra outro aparelho com o PIN que ela já tem.
+    if (corpo.acao === "estado") {
+      if (!corpo.convite || corpo.convite.length < 30) return json({ estado: "invalido" });
+      const { data } = await sb.rpc("vend_convite_estado", { p_token_hash: await sha256(corpo.convite) });
+      return json({ estado: typeof data === "string" ? data : "invalido" });
+    }
+    if (!/^\d{4}$/.test(pin)) return json({ erro: "pin_formato" }, 400);
     if (corpo.acao === "ativar") {
       if (!corpo.convite || corpo.convite.length < 30) return json({ erro: "convite" }, 400);
       const segredo = segredoNovo();
-      const { data, error } = await sb.rpc("vend_ativar", {
+      const { data, error } = await sb.rpc("vend_ativar_link", {
         p_token_hash: await sha256(corpo.convite), p_segredo_hash: await sha256(segredo), p_pin: pin, p_descricao: String(corpo.descricao ?? "").slice(0, 200),
       });
       if (error || !data?.length) return json({ erro: "convite" }, 400);
-      const p = data[0] as { pessoa_id: string; usuario_id: string | null; nome: string };
+      const p = data[0] as { pessoa_id: string; usuario_id: string | null; nome: string; resultado: string };
+      if (p.resultado !== "ok") return json({ erro: p.resultado }, 400);
       // O celular já ficou cadastrado: mesmo se a sessão falhar agora, ela entra depois só com o PIN.
       try {
         const token = await sessaoPara(p.pessoa_id, p.usuario_id, p.nome);

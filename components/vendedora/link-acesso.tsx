@@ -12,7 +12,7 @@ export function LinkAcesso({ pessoa, nome, temCelular }: { pessoa: string; nome:
   const [copiado, setCopiado] = useState(false);
   const [indo, comecar] = useTransition();
   const router = useRouter();
-  const texto = link ? `Oi, ${nome}! Este é o seu acesso ao sistema da Coreto. Abra no aparelho que você vai usar (celular ou computador) e crie um PIN de 4 números (vale por 3 dias, uma vez só): ${link}` : "";
+  const texto = link ? `Oi, ${nome}! Este é o seu acesso ao sistema da Coreto. Abra no seu celular e crie um PIN de 4 números (vale por 3 dias). Depois, abra o mesmo link no computador e digite o mesmo PIN: ${link}` : "";
 
   const gerar = () => {
     comecar(async () => {
@@ -30,7 +30,7 @@ export function LinkAcesso({ pessoa, nome, temCelular }: { pessoa: string; nome:
   return (
     <div className="vd-link">
       <div className="vd-link-botoes">
-        <button className="botao pequeno" type="button" onClick={gerar} disabled={indo}>{indo ? "Gerando…" : temCelular ? "Link para outro aparelho" : "Gerar link de acesso"}</button>
+        <button className="botao pequeno" type="button" onClick={gerar} disabled={indo}>{indo ? "Gerando…" : temCelular ? "Link novo" : "Gerar link de acesso"}</button>
         {temCelular && <button className="botao pequeno leve" type="button" onClick={bloquear} disabled={indo}>Bloquear acesso</button>}
       </div>
       {erro && <p className="aviso erro" role="alert"><Icone nome="alerta" />{erro}</p>}

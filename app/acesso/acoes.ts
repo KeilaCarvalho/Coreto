@@ -23,9 +23,12 @@ export async function ativarCelular(_: EstadoAcao, d: FormData): Promise<EstadoA
   const convite = String(d.get("convite") ?? "");
   const pin = String(d.get("pin") ?? "").trim();
   const repetir = String(d.get("repetir") ?? "").trim();
+  const reuso = d.get("modo") === "reuso";
   if (!/^\d{4}$/.test(pin)) return { erro: "O PIN tem 4 números." };
-  if (pin !== repetir) return { erro: "Os dois PINs não são iguais." };
-  if (/^(\d)\1{3}$/.test(pin) || ["1234", "4321", "0123"].includes(pin)) return { erro: "Escolha um PIN menos óbvio (nada de 1111 ou 1234)." };
+  if (!reuso) {
+    if (pin !== repetir) return { erro: "Os dois PINs não são iguais." };
+    if (/^(\d)\1{3}$/.test(pin) || ["1234", "4321", "0123"].includes(pin)) return { erro: "Escolha um PIN menos óbvio (nada de 1111 ou 1234)." };
+  }
   const ua = (await headers()).get("user-agent");
   const r = await chamarAcesso({ acao: "ativar", convite, pin, descricao: (ua ?? "").slice(0, 200) });
   const jar = await cookies();

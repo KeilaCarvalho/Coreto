@@ -16,7 +16,7 @@ export function lerAparelhos(valor: string | undefined | null): AparelhoSalvo[] 
 export const gravarAparelhos = (l: AparelhoSalvo[]) => JSON.stringify(l.slice(-8));
 
 /** Chama a função de login das vendedoras no Supabase (ela é quem cria a sessão). */
-export async function chamarAcesso(corpo: Record<string, string>): Promise<{ token?: string; aparelho?: string; erro?: string }> {
+export async function chamarAcesso(corpo: Record<string, string>): Promise<{ token?: string; aparelho?: string; erro?: string; estado?: string }> {
   const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/vendedora-acesso`;
   const chave = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
   try {
@@ -35,7 +35,7 @@ export function mensagemAcesso(erro: string | undefined) {
   if (!erro) return "Não deu certo. Tente de novo.";
   if (erro.startsWith("pin:")) {
     const resta = Number(erro.slice(4));
-    return `PIN errado. ${resta === 1 ? "Resta 1 tentativa" : `Restam ${resta} tentativas`} antes de bloquear este aparelho.`;
+    return `PIN errado. ${resta === 1 ? "Resta 1 tentativa" : `Restam ${resta} tentativas`} antes de bloquear.`;
   }
   return ({
     pin_formato: "O PIN tem 4 números.",

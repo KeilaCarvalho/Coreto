@@ -27,7 +27,7 @@ export default async function CelularVendedoras() {
 
   return (
     <>
-      <Cabecalho titulo="Acesso das vendedoras" descricao="Cada vendedora entra com um PIN de 4 números, pelo celular dela e, se quiser, também pelo computador. Gere o link, mande no WhatsApp e ela abre no aparelho que vai usar (um link para cada aparelho)." />
+      <Cabecalho titulo="Acesso das vendedoras" descricao="Cada vendedora entra com um PIN de 4 números, pelo celular dela e, se quiser, também pelo computador. Ela abre o link no celular e cria o PIN; para entrar pelo computador, abre o mesmo link lá e digita o mesmo PIN." />
       <section className="painel">
         {pessoas.length ? (
           <ul className="adm-lista">
@@ -57,7 +57,7 @@ export default async function CelularVendedoras() {
         ) : <Vazio titulo="Nenhuma vendedora" texto="Marque as vendedoras em Gestão › Equipe." />}
       </section>
       <p className="mini" style={{ marginTop: 12 }}>
-        A vendedora vê só o painel com as vendas dela e o CRM da carteira dela. O link vale 3 dias e cadastra um aparelho; para o celular e o computador, mande um link para cada (ela fica com até 3 aparelhos). No computador da loja, cada vendedora escolhe o nome dela antes do PIN. Se esquecer o PIN, gere um link novo. Cinco PINs errados bloqueiam aquele aparelho.
+        A vendedora vê só o painel com as vendas dela e o CRM da carteira dela. O link vale 3 dias para o primeiro acesso. Depois disso, o mesmo link continua servindo para cadastrar outro aparelho com o PIN dela (até 3 aparelhos). Gerar um link novo cancela o antigo. No computador da loja, cada vendedora escolhe o nome dela antes do PIN. Se esquecer o PIN, gere um link novo. Cinco PINs errados bloqueiam aquele aparelho.
       </p>
     </>
   );
