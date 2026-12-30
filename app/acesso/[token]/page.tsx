@@ -10,7 +10,6 @@ export default async function PrimeiroAcesso({ params }: { params: Promise<{ tok
   return (
     <main className="vd-acesso">
       <img className="vd-logo" src="/coreto-nome-branco.png" alt="Coreto" />
-      <>
           <h1>Bem-vinda!</h1>
           <p>Crie um PIN de 4 números. Ele vai ser a sua entrada no sistema neste aparelho (celular ou computador).</p>
           <FormAcao acao={ativarCelular} className="vd-form">
@@ -22,8 +21,6 @@ export default async function PrimeiroAcesso({ params }: { params: Promise<{ tok
             <BotaoEnviar enviando="Cadastrando…" className="botao vd-botao">Cadastrar este aparelho</BotaoEnviar>
           </FormAcao>
           <p className="vd-rodape">Não conte o PIN para ninguém. Se esquecer, a administração manda um link novo.</p>
-        </>
-      </>
     </main>
   );
 }
