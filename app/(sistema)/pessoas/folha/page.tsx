@@ -332,7 +332,7 @@ export default async function PaginaFolha({ searchParams }: { searchParams: Prom
                             <span>{tipoItem(i.tipo).rotulo}{i.descricao ? <span className="mini"> · {i.descricao}</span> : null}</span>
                             <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
                               <span className={`fx-valor${i.valor < 0 ? " atrasado" : ""}`}>{reais(i.valor)}</span>
-                              <form action={excluirItem}><input type="hidden" name="id" value={i.id} /><BotaoEnviar className="fx-tirar" aria-label="Excluir adiantamento" enviando={null} confirmar="Excluir este lançamento?"><Icone nome="fechar" tamanho={14} /></BotaoEnviar></form>
+                              <form action={excluirItem}><input type="hidden" name="id" value={i.id} /><BotaoEnviar className="fx-tirar" aria-label="Excluir adiantamento" enviando={null} confirmar="Excluir este adiantamento?"><Icone nome="fechar" tamanho={14} /></BotaoEnviar></form>
                             </span>
                           </li>
                         ))}

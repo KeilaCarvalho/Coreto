@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, startTransition, useContext, useEffect, useOptimistic } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Icone } from "@/components/icone";
 
@@ -19,19 +19,18 @@ export function JanelaLateral({ param, valor = "1", limpar = [], titulo, subtitu
   const router = useRouter();
   const caminho = usePathname();
   const atual = params.get(param);
-  // Fecha na hora (sem esperar o servidor); a URL é atualizada em seguida.
-  const [fechadaEm, setFechadaEm] = useState<string | null>(null);
-  useEffect(() => { if (atual === null) setFechadaEm(null); }, [atual]);
-  const aberta = (valor === "*" ? atual !== null : atual === valor) && fechadaEm !== atual;
+  // Fecha na hora (sem esperar o servidor). O "fechando" volta sozinho quando a navegação termina,
+  // então a janela nunca fica presa fechada se a pessoa tocar para abrir de novo.
+  const [fechando, setFechando] = useOptimistic(false);
+  const aberta = (valor === "*" ? atual !== null : atual === valor) && !fechando;
 
   const fechar = (aviso?: string) => {
-    setFechadaEm(atual);
     const p = new URLSearchParams(params.toString());
     p.delete(param);
     limpar.forEach((n) => p.delete(n));
     if (aviso) p.set("aviso", aviso); else p.delete("aviso");
     const q = p.toString();
-    router.replace(q ? `${caminho}?${q}` : caminho, { scroll: false });
+    startTransition(() => { setFechando(true); router.replace(q ? `${caminho}?${q}` : caminho, { scroll: false }); });
   };
 
   useEffect(() => {
@@ -40,7 +39,7 @@ export function JanelaLateral({ param, valor = "1", limpar = [], titulo, subtitu
     window.addEventListener("keydown", tecla);
     document.body.style.overflow = "hidden";
     return () => { window.removeEventListener("keydown", tecla); document.body.style.overflow = ""; };
-  }, [aberta]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [aberta, atual]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!aberta) return null;
   return (

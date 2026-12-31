@@ -31,14 +31,17 @@ export function CarregandoNavegacao() {
       a.classList.add("clicado");
       setAtivo(true);
       window.clearTimeout(limite);
-      limite = window.setTimeout(() => { setAtivo(false); limparClicados(); }, 12000);
+      limite = window.setTimeout(() => { setAtivo(false); limparClicados(); }, 8000);
     };
     // Captura: roda antes do Link do Next tratar o clique.
     document.addEventListener("click", clique, true);
+    // Voltar/avançar do aparelho: tira a barra.
+    const voltar = () => { setAtivo(false); limparClicados(); };
+    window.addEventListener("popstate", voltar);
     // iPhone só mostra o efeito de toque (:active) se a página escutar toques.
     const toque = () => {};
     document.addEventListener("touchstart", toque, { passive: true });
-    return () => { document.removeEventListener("click", clique, true); document.removeEventListener("touchstart", toque); window.clearTimeout(limite); };
+    return () => { window.removeEventListener("popstate", voltar); document.removeEventListener("click", clique, true); document.removeEventListener("touchstart", toque); window.clearTimeout(limite); };
   }, []);
 
   return <div className={`nav-barra${ativo ? " ativa" : ""}`} aria-hidden="true" />;
