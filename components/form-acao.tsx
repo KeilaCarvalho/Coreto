@@ -41,10 +41,20 @@ export function FormAcao({ acao, children, className, limparAoSalvar = false }: 
   );
 }
 
-export function BotaoEnviar({ children, enviando = "Salvando…", className = "botao" }: {
-  children: React.ReactNode; enviando?: string; className?: string;
-}) {
+/**
+ * Botão de envio que mostra na hora que o clique pegou: fica desabilitado (sem clique duplo) e,
+ * se `enviando` for null, mantém o conteúdo e ganha um indicador girando (bom para botões só com ícone).
+ * `confirmar` pede confirmação antes (para excluir/desfazer).
+ */
+export function BotaoEnviar({ children, enviando = "Salvando…", className = "botao", confirmar, ...resto }: {
+  children: React.ReactNode; enviando?: React.ReactNode | null; className?: string; confirmar?: string;
+} & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "type" | "children" | "className" | "onClick">) {
   const { pending: doForm } = useFormStatus();
   const pending = useContext(Enviando) || doForm;
-  return <button type="submit" className={className} disabled={pending}>{pending ? enviando : children}</button>;
+  return (
+    <button {...resto} type="submit" className={`${className}${pending ? " enviando" : ""}`.trim() || undefined} disabled={pending || resto.disabled} aria-busy={pending || undefined}
+      onClick={confirmar ? (e) => { if (!window.confirm(confirmar)) e.preventDefault(); } : undefined}>
+      {pending && enviando !== null ? enviando : children}
+    </button>
+  );
 }

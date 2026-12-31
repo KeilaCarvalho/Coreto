@@ -72,7 +72,7 @@ export default async function DetalheProduto({ params, searchParams }: { params:
             <form action={arquivarProduto}>
               <input type="hidden" name="id" value={produto.id} />
               <input type="hidden" name="arquivar" value={produto.arquivado_em ? "0" : "1"} />
-              <button className="botao leve" type="submit">{produto.arquivado_em ? "Reativar" : "Arquivar"}</button>
+              <BotaoEnviar className="botao leve" enviando={null}>{produto.arquivado_em ? "Reativar" : "Arquivar"}</BotaoEnviar>
             </form>
           )}
           {sessao.pode("estoque", "criar") && <Link className="botao leve" href="/estoque/movimentacoes"><Icone nome="entrada" />Registrar entrada</Link>}

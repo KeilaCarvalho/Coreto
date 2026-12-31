@@ -143,8 +143,8 @@ export default async function Retiradas({ searchParams }: { searchParams: Promis
               </div>
               {conta.qtd.a_definir > 0 && (
                 <div className="rt-grupo-acoes">
-                  <form action={mudarTipoPeca}><input type="hidden" name="retirada" value={aberta.id} /><input type="hidden" name="tipo" value="descontar" /><button className="botao leve pequeno" type="submit">A definir → descontar</button></form>
-                  <form action={mudarTipoPeca}><input type="hidden" name="retirada" value={aberta.id} /><input type="hidden" name="tipo" value="gratificacao" /><button className="botao leve pequeno" type="submit">A definir → gratificação</button></form>
+                  <form action={mudarTipoPeca}><input type="hidden" name="retirada" value={aberta.id} /><input type="hidden" name="tipo" value="descontar" /><BotaoEnviar className="botao leve pequeno" enviando={null}>A definir → descontar</BotaoEnviar></form>
+                  <form action={mudarTipoPeca}><input type="hidden" name="retirada" value={aberta.id} /><input type="hidden" name="tipo" value="gratificacao" /><BotaoEnviar className="botao leve pequeno" enviando={null}>A definir → gratificação</BotaoEnviar></form>
                 </div>
               )}
               <div className="rt-tab">
@@ -182,10 +182,10 @@ export default async function Retiradas({ searchParams }: { searchParams: Promis
                         <span style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
                           <span className={`etiqueta ${s.classe}`}>{s.rotulo}</span>
                           {p.situacao === "aberta" ? <>
-                            <form action={mudarParcela}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="situacao" value="paga" /><button className="botao leve pequeno" type="submit">Paga</button></form>
-                            <form action={mudarParcela}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="situacao" value="perdoada" /><button className="botao leve pequeno" type="submit">Perdoar</button></form>
+                            <form action={mudarParcela}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="situacao" value="paga" /><BotaoEnviar className="botao leve pequeno" enviando={null}>Paga</BotaoEnviar></form>
+                            <form action={mudarParcela}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="situacao" value="perdoada" /><BotaoEnviar className="botao leve pequeno" enviando={null}>Perdoar</BotaoEnviar></form>
                           </> : (
-                            <form action={mudarParcela}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="situacao" value="aberta" /><button className="botao-link" type="submit">Reabrir</button></form>
+                            <form action={mudarParcela}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="situacao" value="aberta" /><BotaoEnviar className="botao-link" enviando={null}>Reabrir</BotaoEnviar></form>
                           )}
                         </span>
                       </li>

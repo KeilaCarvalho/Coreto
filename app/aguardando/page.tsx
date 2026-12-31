@@ -1,4 +1,5 @@
 /* eslint-disable @next/next/no-img-element */
+import { BotaoEnviar } from "@/components/form-acao";
 import { redirect } from "next/navigation";
 import { sair } from "@/app/acoes/auth";
 import { lerSessao } from "@/lib/sessao";
@@ -24,7 +25,7 @@ export default async function Aguardando() {
           <img className="flor-pequena" src="/coreto-flor-turquesa.png" alt="" />
           <h1>Seu acesso está pendente</h1>
           <p>O login {sessao.pessoa?.email ? <strong>{sessao.pessoa.email}</strong> : null} foi criado. Peça para a administração liberar o seu perfil em Configurações → Acessos.</p>
-          <form action={sair}><button className="botao secundario" type="submit">Sair</button></form>
+          <form action={sair}><BotaoEnviar className="botao secundario" enviando={null}>Sair</BotaoEnviar></form>
         </div>
       </section>
     </main>

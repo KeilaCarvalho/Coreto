@@ -118,7 +118,7 @@ export default async function ContasPagar({ searchParams }: { searchParams: Prom
                         <td data-rotulo="Banco">{bancoCobrado(c.conta)}</td>
                         <td data-rotulo="Valor" className="num">{reais(Number(c.valor))}</td>
                         <td data-rotulo="Situação"><span className={`etiqueta ${Number(c.em_aberto) > 0 ? "neutra" : "ok"}`}>{Number(c.em_aberto) > 0 ? "Em aberto" : "Paga"}</span></td>
-                        <td>{c.chave && podeImportar && <form action={marcarNota}><input type="hidden" name="chave" value={c.chave} /><button className="botao leve pequeno" type="submit"><Icone nome="certo" />Já tenho a nota</button></form>}</td>
+                        <td>{c.chave && podeImportar && <form action={marcarNota}><input type="hidden" name="chave" value={c.chave} /><BotaoEnviar className="botao leve pequeno" enviando={null}><Icone nome="certo" />Já tenho a nota</BotaoEnviar></form>}</td>
                       </tr>
                     ))}
                   </tbody>

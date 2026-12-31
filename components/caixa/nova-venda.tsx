@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Icone } from "@/components/icone";
 import { reais } from "@/lib/formatos";
 import { FORMAS, MAQUINAS, maquinaMaisBarata, r2, rotuloPagamento, type Forma, type Maquina } from "@/lib/caixa";
@@ -14,7 +13,6 @@ const lerNumero = (s: string) => { const t = s.replace(/R\$|\s/g, ""); const n =
 const fmt = (n: number) => n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function NovaVenda({ vendedoras, eu }: { vendedoras: Vendedora[]; eu: string | null }) {
-  const router = useRouter();
   const [linhas, setLinhas] = useState<Linha[]>([]);
   const [modoTroca, setModoTroca] = useState(false);
   const [vendedora, setVendedora] = useState(vendedoras.find((v) => v.id === eu)?.id ?? (vendedoras.length === 1 ? vendedoras[0].id : ""));
@@ -63,7 +61,6 @@ export function NovaVenda({ vendedoras, eu }: { vendedoras: Vendedora[]; eu: str
       if (!r.ok) { if (r.semSaldo) setSemSaldo(r.erro); else setErro(r.erro); return; }
       setSemSaldo(null);
       setPronta({ numero: r.numero, total: r.total, troco: r.troco, pagamentos, linhas });
-      router.refresh();
     });
   }
 

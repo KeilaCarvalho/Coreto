@@ -29,10 +29,15 @@ export function TabelasNoCelular() {
         });
       });
     };
-    rotular();
-    const observador = new MutationObserver(() => rotular());
+    // Só no celular/tela estreita, e no máximo uma vez por quadro (não trava o toque enquanto a tela muda).
+    const estreita = window.matchMedia("(max-width: 900px)");
+    let quadro = 0;
+    const agendar = () => { if (!quadro && estreita.matches) quadro = requestAnimationFrame(() => { quadro = 0; rotular(); }); };
+    agendar();
+    const observador = new MutationObserver(agendar);
     observador.observe(document.body, { childList: true, subtree: true });
-    return () => observador.disconnect();
+    estreita.addEventListener("change", agendar);
+    return () => { observador.disconnect(); estreita.removeEventListener("change", agendar); cancelAnimationFrame(quadro); };
   }, [caminho]);
   return null;
 }

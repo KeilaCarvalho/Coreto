@@ -1,5 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
+import { BotaoEnviar } from "@/components/form-acao";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -119,7 +120,7 @@ export function Estrutura({ grupos, tarefas, nome, email, sair, pendencias, chil
         <div className="menu-sair">
           <span className="avatar" aria-hidden="true">{iniciais}</span>
           <div><strong>{nome}</strong><span>{email}</span></div>
-          <form action={sair}><button className="botao leve pequeno" type="submit"><Icone nome="sair" />Sair</button></form>
+          <form action={sair}><BotaoEnviar className="botao leve pequeno" enviando={null}><Icone nome="sair" />Sair</BotaoEnviar></form>
         </div>
       </aside>
       {aberto && <button type="button" className="menu-fundo" aria-label="Fechar menu" onClick={() => setAberto(false)} />}
@@ -148,7 +149,7 @@ export function Estrutura({ grupos, tarefas, nome, email, sair, pendencias, chil
             <Link className="icone-botao" href="/configuracoes/acessos" aria-label={pendencias ? `${pendencias} pedido(s) de acesso` : "Avisos"}>
               <Icone nome="sino" />{pendencias > 0 && <span className="ponto" />}
             </Link>
-            <form action={sair}><button className="icone-botao" type="submit" aria-label="Sair" title="Sair"><Icone nome="sair" /></button></form>
+            <form action={sair}><BotaoEnviar className="icone-botao" aria-label="Sair" title="Sair" enviando={null}><Icone nome="sair" /></BotaoEnviar></form>
             <Link className="usuario" href="/conta" title="Minha conta" style={{ color: "inherit" }}>
               <span className="avatar" aria-hidden="true">{iniciais}</span>
               <div><strong>{nome}</strong><span>{email}</span></div>

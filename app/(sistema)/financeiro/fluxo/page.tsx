@@ -1,3 +1,4 @@
+import { BotaoEnviar } from "@/components/form-acao";
 import { VendasEFormas } from "@/components/fluxo/vendas-formas";
 import { Info } from "@/components/info";
 import { corBanco } from "@/lib/bancos";
@@ -83,7 +84,7 @@ function InfoContaAzul({ banco, valor, saldos, ligados, pode }: { banco: string;
   const botao = (ligar: boolean, texto: string) => pode ? (
     <form action={usarContaAzul} style={{ display: "inline" }}>
       <input type="hidden" name="banco" value={banco} /><input type="hidden" name="ligar" value={ligar ? "1" : "0"} />
-      <button type="submit">{texto}</button>
+      <BotaoEnviar className="" enviando={null}>{texto}</BotaoEnviar>
     </form>
   ) : null;
   if (ligado) return <small className="fx-ca ligado">✓ Conta Azul · {hora}{botao(false, "digitar")}</small>;

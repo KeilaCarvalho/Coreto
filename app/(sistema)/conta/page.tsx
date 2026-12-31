@@ -14,7 +14,7 @@ export default async function MinhaConta() {
   const p = sessao.pessoa;
   return (
     <>
-      <Cabecalho titulo="Minha conta" descricao="Seus dados de acesso ao sistema." acoes={<form action={sair}><button className="botao leve" type="submit"><Icone nome="sair" />Sair e entrar com outro acesso</button></form>} />
+      <Cabecalho titulo="Minha conta" descricao="Seus dados de acesso ao sistema." acoes={<form action={sair}><BotaoEnviar className="botao leve" enviando={null}><Icone nome="sair" />Sair e entrar com outro acesso</BotaoEnviar></form>} />
       <div className="grade-lateral">
         <section className="painel">
           <div className="painel-topo"><div><h2>Trocar senha</h2><p>Use pelo menos 8 caracteres.</p></div></div>

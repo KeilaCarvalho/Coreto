@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Icone } from "@/components/icone";
 import { bloquearCelular, gerarLinkVendedora } from "@/app/(sistema)/configuracoes/vendedoras/acoes";
 
@@ -11,7 +10,6 @@ export function LinkAcesso({ pessoa, nome, temCelular }: { pessoa: string; nome:
   const [erro, setErro] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
   const [indo, comecar] = useTransition();
-  const router = useRouter();
   const texto = link ? `Oi, ${nome}! Este é o seu acesso ao sistema da Coreto. Abra no seu celular e crie um PIN de 4 números (vale por 3 dias). Depois, abra o mesmo link no computador e digite o mesmo PIN: ${link}` : "";
 
   const gerar = () => {
@@ -19,12 +17,11 @@ export function LinkAcesso({ pessoa, nome, temCelular }: { pessoa: string; nome:
       setErro(null); setCopiado(false);
       const r = await gerarLinkVendedora(pessoa);
       if (r.erro) setErro(r.erro); else setLink(r.link!);
-      router.refresh();
     });
   };
   const bloquear = () => {
     if (!confirm(`Bloquear todos os aparelhos de ${nome}? Ela só volta a entrar com um link novo.`)) return;
-    comecar(async () => { const r = await bloquearCelular(pessoa); if (r.erro) setErro(r.erro); router.refresh(); });
+    comecar(async () => { const r = await bloquearCelular(pessoa); if (r.erro) setErro(r.erro); });
   };
 
   return (

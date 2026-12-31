@@ -167,7 +167,7 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
             {campanha ? (
               <div className="cl-camp-info">
                 <p><b>{campanha.nome}</b> · clientes que compraram nos últimos {campanha.meses} meses{campanha.valor_min > 0 ? ` e gastaram ${reais(campanha.valor_min)} ou mais` : ""}. Faltam <b>{numero(campClientes.length)}</b>{campClientes.length >= 300 ? "+" : ""} para receber.</p>
-                {gestao && <form action={encerrarCampanha}><input type="hidden" name="id" value={campanha.id} /><button className="botao-link perigo" type="submit">Encerrar lançamento</button></form>}
+                {gestao && <form action={encerrarCampanha}><input type="hidden" name="id" value={campanha.id} /><BotaoEnviar className="botao-link perigo" enviando={null} confirmar="Encerrar este lançamento? Ele sai da lista das vendedoras.">Encerrar lançamento</BotaoEnviar></form>}
               </div>
             ) : <p className="painel-corpo mini">{gestao ? "Crie um lançamento para avisar as clientes de uma coleção nova." : "Nenhum lançamento ativo agora."}</p>}
           </div>

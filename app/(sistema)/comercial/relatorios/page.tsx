@@ -113,7 +113,7 @@ export default async function Relatorios() {
                       {i.desfazer && (
                         <form action={desfazerImportacao}>
                           <input type="hidden" name="id" value={i.id} />
-                          <button className="botao perigo pequeno" type="submit">Desfazer</button>
+                          <BotaoEnviar className="botao perigo pequeno" enviando={null} confirmar="Desfazer esta importação? Os dados que ela trouxe saem do sistema.">Desfazer</BotaoEnviar>
                         </form>
                       )}
                     </td>

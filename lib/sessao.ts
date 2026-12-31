@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { supabaseServidor } from "@/lib/supabase/server";
 import type { Acao, Modulo } from "@/lib/navegacao";
 
@@ -21,8 +22,9 @@ export const lerSessao = cache(async (): Promise<Sessao | null> => {
   const [{ data: pessoa }, { data: permissoes }] = await Promise.all([
     supabase.from("pessoas").select("id, nome, email, perfil_id, acesso_ativo, perfis(nome)").eq("usuario_id", usuarioId).maybeSingle(),
     supabase.rpc("minhas_permissoes"),
-    supabase.rpc("registrar_acesso"), // anota quando a pessoa usou o sistema (no máximo a cada 2 min)
   ]);
+  // Anota quando a pessoa usou o sistema (no máximo a cada 2 min) depois de responder, sem atrasar a tela.
+  after(async () => { await supabase.rpc("registrar_acesso"); });
 
   const conjunto = new Set<string>((permissoes ?? []).map((p: { modulo_id: string; acao: string }) => `${p.modulo_id}:${p.acao}`));
   const perfil = (pessoa as { perfis?: { nome: string } | null } | null)?.perfis;

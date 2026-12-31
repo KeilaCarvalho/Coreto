@@ -1,3 +1,4 @@
+import { BotaoEnviar } from "@/components/form-acao";
 import Link from "next/link";
 import { Info } from "@/components/info";
 import { exigir } from "@/lib/sessao";
@@ -439,7 +440,7 @@ function DreGerencial({ ano, completos, mesAtual, fixasAtual, podeAplicar, taxas
           {podeAplicar && p3 != null && p3 + somaSemFixas < 80 && Math.abs(p3 - fixasAtual) >= 1 && (
             <form action={usarFixasNaPrecificacao} className="rs-aplicar">
               <input type="hidden" name="percentual" value={p3.toFixed(2)} />
-              <button className="botao leve">Usar {fmtPct(p3, 0)} nas próximas fichas</button>
+              <BotaoEnviar className="botao leve" enviando={null}>Usar {fmtPct(p3, 0)} nas próximas fichas</BotaoEnviar>
             </form>
           )}
         </div>

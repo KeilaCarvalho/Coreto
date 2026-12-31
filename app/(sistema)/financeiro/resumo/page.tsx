@@ -30,9 +30,9 @@ function Etapa({ id, etapa, feito, rotulo, feitoRotulo }: { id: string; etapa: "
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="etapa" value={etapa} />
       <input type="hidden" name="valor" value={feito ? "0" : "1"} />
-      <button type="submit" className={feito ? "cx-feito" : "cx-fazer"} title={feito ? `Desmarcar: ${feitoRotulo}` : `Marcar: ${rotulo}`}>
+      <BotaoEnviar className={feito ? "cx-feito" : "cx-fazer"} title={feito ? `Desmarcar: ${feitoRotulo}` : `Marcar: ${rotulo}`} enviando={null}>
         {feito ? <Icone nome="certo" /> : null}{feito ? feitoRotulo : rotulo}
-      </button>
+      </BotaoEnviar>
     </form>
   );
 }

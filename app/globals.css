@@ -3504,3 +3504,37 @@ a.vv-dia { text-decoration: none; color: inherit; }
 .vd-quem-op input { accent-color: #2ec4c7; }
 
 .cl-acoes .cl-chamada { color: var(--ok, #1a7f4b); border-color: currentColor; cursor: default; opacity: .85; }
+
+/* ===== Resposta ao toque (clique que "pega" na hora) ===== */
+/* Barra no topo enquanto a tela nova carrega. */
+.nav-barra { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 9999; pointer-events: none;
+  background: linear-gradient(90deg, var(--flor), var(--marca)); transform-origin: left; transform: scaleX(0); opacity: 0; }
+.nav-barra.ativa { opacity: 1; animation: nav-barra-anda 8s cubic-bezier(.1, .7, .2, 1) 80ms forwards; }
+@keyframes nav-barra-anda { from { transform: scaleX(0); } 12% { transform: scaleX(.45); } to { transform: scaleX(.92); } }
+/* O link tocado fica marcado até a tela abrir. */
+a.clicado { opacity: .6; transition: opacity .1s; }
+a.botao.clicado, a.kpi.clicado, .abas a.clicado { opacity: .7; }
+/* Linha de tabela abrindo: bem visível. */
+.linha-clicavel.abrindo td { opacity: .55; }
+/* Botão enviando: desabilitado e com um indicador girando. */
+button.enviando { position: relative; cursor: progress; opacity: .75; }
+button.enviando::after { content: ""; display: inline-block; width: 12px; height: 12px; margin-left: 6px; vertical-align: -2px;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: gira .6s linear infinite; }
+.icone-botao.enviando::after, .fx-tirar.enviando::after { position: absolute; inset: 0; margin: auto; }
+.icone-botao.enviando > *, .fx-tirar.enviando > * { visibility: hidden; }
+@keyframes gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .nav-barra.ativa { animation: none; transform: scaleX(.9); } button.enviando::after { animation-duration: 1.6s; } }
+/* Efeito de toque onde faltava. */
+.cl-quem:active, .tabela a:active, .fx-tirar:active, .cx-etapa button:active, .menu-mestre:active, .botao-link:active { opacity: .6; }
+button:disabled { cursor: not-allowed; }
+
+/* Alvos de toque de pelo menos 44px em tela de toque (dedo, tela trincada). */
+@media (pointer: coarse) {
+  .botao.pequeno { min-height: 44px; }
+  .abas a { min-height: 44px; display: inline-flex; align-items: center; }
+  .menu-itens .menu-link { min-height: 46px; }
+  .fx-tirar, .gop-tirar, .qd-cores button { min-width: 44px; min-height: 44px; }
+  .cx-etapa button { min-height: 44px; }
+  .botao-link { min-height: 44px; display: inline-flex; align-items: center; padding-inline: 6px; }
+  .icone-botao { min-width: 44px; min-height: 44px; }
+}

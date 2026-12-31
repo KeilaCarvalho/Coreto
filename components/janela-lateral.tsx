@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Icone } from "@/components/icone";
 
@@ -19,9 +19,13 @@ export function JanelaLateral({ param, valor = "1", limpar = [], titulo, subtitu
   const router = useRouter();
   const caminho = usePathname();
   const atual = params.get(param);
-  const aberta = valor === "*" ? atual !== null : atual === valor;
+  // Fecha na hora (sem esperar o servidor); a URL é atualizada em seguida.
+  const [fechadaEm, setFechadaEm] = useState<string | null>(null);
+  useEffect(() => { if (atual === null) setFechadaEm(null); }, [atual]);
+  const aberta = (valor === "*" ? atual !== null : atual === valor) && fechadaEm !== atual;
 
   const fechar = (aviso?: string) => {
+    setFechadaEm(atual);
     const p = new URLSearchParams(params.toString());
     p.delete(param);
     limpar.forEach((n) => p.delete(n));

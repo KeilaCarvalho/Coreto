@@ -168,14 +168,14 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
                     ) : <span>{g.valor != null ? reais(g.valor) : "—"}</span>}
                     <b>{g.valor != null ? reais(pc * g.valor) : "—"}</b>
                   </footer>}
-                  {podeEditar && !g.conferido && <form action={desfazerLancamento} className="fs-desfazer"><input type="hidden" name="id" value={g.chave} /><button type="submit" className="botao-link perigo">Desfazer lançamento</button></form>}
+                  {podeEditar && !g.conferido && <form action={desfazerLancamento} className="fs-desfazer"><input type="hidden" name="id" value={g.chave} /><BotaoEnviar className="botao-link perigo" enviando={null} confirmar="Desfazer este lançamento da ficha?">Desfazer lançamento</BotaoEnviar></form>}
                 </article>
               );
             })}
             {extras.map((e) => (
               <article key={`x${e.id}`} className="fs-cartao fs-cartao-extra">
                 <header><div><b>{e.descricao}</b><small>{e.faccao ?? "—"}</small></div>
-                  {podeEditar && <form action={excluirExtra}><input type="hidden" name="id" value={e.id} /><button type="submit" className="fx-tirar" aria-label={`Excluir ${e.descricao}`}><Icone nome="fechar" tamanho={14} /></button></form>}
+                  {podeEditar && <form action={excluirExtra}><input type="hidden" name="id" value={e.id} /><BotaoEnviar className="fx-tirar" aria-label={`Excluir ${e.descricao}`} enviando={null} confirmar="Excluir este valor extra?"><Icone nome="fechar" tamanho={14} /></BotaoEnviar></form>}
                 </header>
                 {e.grade.length > 0 && <ul>{e.grade.map((g) => <li key={g.cor}><span>{g.cor}</span><span className="fs-tams">{Object.entries(g.q).sort((a, b) => ordemTam(a[0]) - ordemTam(b[0])).map(([t, q]) => `${t} ${q}`).join(" · ")}</span><b>{Object.values(g.q).reduce((x, y) => x + Number(y), 0)}</b></li>)}</ul>}
                 {verValores ? (
@@ -227,7 +227,7 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
                           <td rowSpan={cores.length} className="fs-sem-imprimir fs-status">
                             {g.conferido ? <span className="etiqueta ok">Conferido</span> : <>
                               <span className="etiqueta alerta">Aguardando</span>
-                              {podeEditar && <form action={desfazerLancamento}><input type="hidden" name="id" value={g.chave} /><button type="submit" className="botao-link perigo">Desfazer</button></form>}
+                              {podeEditar && <form action={desfazerLancamento}><input type="hidden" name="id" value={g.chave} /><BotaoEnviar className="botao-link perigo" enviando={null} confirmar="Desfazer este lançamento da ficha?">Desfazer</BotaoEnviar></form>}
                             </>}
                           </td>
                         )}
@@ -257,7 +257,7 @@ export default async function FichaSemana({ searchParams }: { searchParams: Prom
                         </>}
                         <td rowSpan={cores.length} colSpan={2}>
                           <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>{e.faccao ?? "—"}
-                            {podeEditar && <form action={excluirExtra} className="fs-sem-imprimir"><input type="hidden" name="id" value={e.id} /><button type="submit" className="fx-tirar" aria-label={`Excluir ${e.descricao}`}><Icone nome="fechar" tamanho={14} /></button></form>}
+                            {podeEditar && <form action={excluirExtra} className="fs-sem-imprimir"><input type="hidden" name="id" value={e.id} /><BotaoEnviar className="fx-tirar" aria-label={`Excluir ${e.descricao}`} enviando={null} confirmar="Excluir este valor extra?"><Icone nome="fechar" tamanho={14} /></BotaoEnviar></form>}
                           </span>
                         </td>
                       </>}
