@@ -4,6 +4,7 @@ import { Icone, type NomeIcone } from "@/components/icone";
 import { GraficoMes, type DiaGrafico } from "@/components/inicio/grafico-mes";
 import { agruparFormas, nomeBonito, somarPares, type MetricasHera, type ParHera, type ProdutoHera } from "@/lib/hera";
 import { hojeExtenso, horaSP, numero, reais } from "@/lib/formatos";
+import { comissaoDoCartaz, type Premiacao } from "@/lib/folha";
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
@@ -37,7 +38,7 @@ export async function InicioComercial({ nome, mesPedido, veProducao }: { nome: s
   const mesAnt = antD.toISOString().slice(0, 7);
   const vazio = { data: null } as const;
 
-  const [diasR, mesesR, sincR, regrasR, anivR, retornosR, colunasR, opsR] = await Promise.all([
+  const [diasR, mesesR, sincR, regrasR, anivR, retornosR, colunasR, opsR, premR] = await Promise.all([
     sb.from("hera_dias").select("data, faturamento, caixa, vendedoras").gte("data", `${mesAnt}-01`).order("data"),
     sb.from("hera_meses").select("mes, metricas, vendedoras, produtos").in("mes", [`${mesAtual}-01`, `${mesAnt}-01`]),
     sb.from("hera_sincronizacoes").select("fim").eq("ok", true).order("inicio", { ascending: false }).limit(1).maybeSingle(),
@@ -46,6 +47,8 @@ export async function InicioComercial({ nome, mesPedido, veProducao }: { nome: s
     sb.from("clientes").select("id", { count: "exact", head: true }).is("arquivado_em", null).lte("proximo_contato", hoje),
     veProducao ? sb.from("producao_colunas").select("id, nome, cor, final").order("ordem") : vazio,
     veProducao ? sb.from("producao_ops").select("coluna_id, prazo, quantidade").is("arquivado_em", null) : vazio,
+    // Cartaz de premiação do mês: a comissão da vendedora segue a meta mensal batida (mesma regra da Folha).
+    sb.from("premiacoes").select("mes, regras").in("mes", [`${mesAtual}-01`, `${mesAnt}-01`]),
   ]);
 
   // Dias (as duas lojas somadas)
@@ -87,7 +90,7 @@ export async function InicioComercial({ nome, mesPedido, veProducao }: { nome: s
   });
   const totalGraf = diasGraf.reduce((t, d) => t + (d.valor ?? 0), 0);
 
-  // Comissões do mês: venda de cada vendedora × percentual da folha
+  // Comissões do mês: venda de cada vendedora × percentual (do cartaz de premiação do mês, ou da regra da folha)
   const regras = ((regrasR.data ?? []) as Regra[]).map((r) => ({ ...r, percentual: n(r.percentual) }));
   // O HeraDash repete as vendedoras do mês em cada loja: fica o maior valor de cada nome (não soma).
   const vendasDoMes = (m: string) => {
@@ -101,9 +104,11 @@ export async function InicioComercial({ nome, mesPedido, veProducao }: { nome: s
   const vendMesDias = vendAtual.length ? vendAtual : vendasDoMes(mesAnt);
   const casar = (x: string) => regras.find((r) => r.nome_vendas && (r.nome_vendas.toUpperCase().startsWith(x.toUpperCase().trim()) || x.toUpperCase().startsWith(r.nome_vendas.toUpperCase())));
   // Só quem trabalha hoje: regra de vendas ativa na folha, ou vendedora ativa sem regra (freela). A gerente fica no cartão dela.
+  const cartaz = (((premR.data ?? []) as { mes: string; regras: Premiacao }[]).find((x) => x.mes.startsWith(mesCom))?.regras ?? null);
+  const pctVendedora = (r: Regra, vendido: number) => (cartaz?.mensal?.length ? comissaoDoCartaz(cartaz, vendido).percentual : r.percentual);
   const comissoes = vendMesDias.filter((v) => v.y).map((v) => ({ v, r: casar(v.x) }))
     .filter(({ r }) => r && r.tipo !== "loja")
-    .map(({ v, r }) => ({ nome: r!.nome, vendido: v.y, pct: r!.tipo === "sem_regra" ? null : r!.percentual, freela: r!.tipo === "sem_regra", comissao: r!.tipo === "sem_regra" ? null : v.y * r!.percentual }))
+    .map(({ v, r }) => { const pct = r!.tipo === "sem_regra" ? null : pctVendedora(r!, v.y); return { nome: r!.nome, vendido: v.y, pct, freela: r!.tipo === "sem_regra", comissao: pct == null ? null : v.y * pct }; })
     .sort((a, b) => b.vendido - a.vendido);
   const maxVend = Math.max(1, ...comissoes.map((c) => c.vendido));
 
