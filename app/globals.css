@@ -3502,3 +3502,5 @@ a.vv-dia { text-decoration: none; color: inherit; }
 .vd-quem-op { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid rgba(255,255,255,.18); border-radius: 12px; cursor: pointer; }
 .vd-quem-op:has(input:checked) { border-color: #2ec4c7; background: rgba(46,196,199,.12); }
 .vd-quem-op input { accent-color: #2ec4c7; }
+
+.cl-acoes .cl-chamada { color: var(--ok, #1a7f4b); border-color: currentColor; cursor: default; opacity: .85; }

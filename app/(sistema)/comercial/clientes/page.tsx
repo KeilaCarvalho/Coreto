@@ -77,7 +77,15 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
   const { data: campCliR } = visao === "lancamentos" && campanha ? await supabase.rpc("crm_campanha_clientes", { p_campanha: campanha.id, p_vendedora: vend }) : { data: [] };
   const campClientes = (campCliR ?? []) as Cliente[];
   const resumo = ((resumoR ?? []) as Resumo[]);
-  const exibidas = visao === "hoje" ? itensHoje : visao === "lancamentos" ? campClientes : painel.lista;
+  const exibidasBase = visao === "hoje" ? itensHoje : visao === "lancamentos" ? campClientes : painel.lista;
+  // Quem já foi chamada (hoje; nos aniversariantes, neste mês) aparece como "Chamada" e vai para o fim da lista.
+  const desde = visao === "aniversariantes" ? `${hoje.slice(0, 8)}01` : hoje;
+  const idsExibidas = exibidasBase.map((c) => c.id).slice(0, 300);
+  const { data: jaR } = visao !== "hoje" && idsExibidas.length
+    ? await supabase.from("cliente_contatos").select("cliente_id").in("cliente_id", idsExibidas).gte("contatado_em", desde)
+    : { data: [] };
+  const jaChamada = new Set(((jaR ?? []) as { cliente_id: string }[]).map((r) => r.cliente_id));
+  const exibidas = jaChamada.size ? [...exibidasBase].sort((x, y) => Number(jaChamada.has(x.id)) - Number(jaChamada.has(y.id))) : exibidasBase;
   const conta = (v: string) => v === "hoje" ? itensHoje.length : v === "lancamentos" ? campanhas.length : Number(painel.contagens[v] ?? 0);
   const totalCarteira = conta("todas");
   const aniversario = (c: Cliente) => c.nascimento?.slice(5, 7) === mes;
@@ -214,13 +222,15 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
                   </span>
                   <span className="cl-acoes">
                     {whats && <a className="botao whatsapp pequeno" href={whats} target="_blank" rel="noreferrer" aria-label={`WhatsApp de ${c.nome}`}><Icone nome="whatsapp" /><span className="cl-txt">Chamar</span></a>}
-                    {sessao.pode("comercial", "criar") && (
+                    {sessao.pode("comercial", "criar") && jaChamada.has(c.id) ? (
+                      <span className="botao leve pequeno cl-chamada" title="Já marcada como chamada"><Icone nome="certo" /><span className="cl-txt">Chamada</span></span>
+                    ) : sessao.pode("comercial", "criar") && (
                       <form action={contatoRapido}>
                         <input type="hidden" name="cliente_id" value={c.id} />
                         <input type="hidden" name="motivo" value={motivoContato} />
                         {motivo === "campanha" && campanha && <input type="hidden" name="campanha_id" value={campanha.id} />}
                         <input type="hidden" name="retorno_dias" value={MOTIVO[motivoContato]?.retorno ?? 0} />
-                        <button className="botao leve pequeno" type="submit" title="Marcar que já chamei"><Icone nome="certo" /><span className="cl-txt">Feito</span></button>
+                        <BotaoEnviar className="botao leve pequeno" enviando="Salvando…"><Icone nome="certo" /><span className="cl-txt">Feito</span></BotaoEnviar>
                       </form>
                     )}
                   </span>
