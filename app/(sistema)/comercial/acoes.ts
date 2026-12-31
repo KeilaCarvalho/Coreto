@@ -223,6 +223,9 @@ export async function contatoRapido(dados: FormData) {
   const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
   const prox = dias > 0 && dias <= 365 ? new Date(Date.now() + dias * 864e5).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }) : null;
   const supabase = await supabaseServidor();
+  // Clique repetido no mesmo dia não vira outro contato.
+  const { data: repetido } = await supabase.from("cliente_contatos").select("id").eq("cliente_id", cliente).eq("contatado_em", hoje).eq("motivo", motivo).limit(1);
+  if (repetido?.length) { revalidatePath("/comercial/clientes"); return; }
   const { data: atual } = await supabase.from("clientes").select("etapa").eq("id", cliente).maybeSingle();
   const etapaNova = !atual || atual.etapa === "nao_contatada" ? "primeiro_contato"
     : atual.etapa === "primeiro_contato" ? "segundo_contato" : atual.etapa === "venda_realizada" || atual.etapa === "respondeu" ? atual.etapa : "aguardando_retorno";
